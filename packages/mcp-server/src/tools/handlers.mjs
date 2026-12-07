@@ -1,7 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { loopbackRequest } from '../bridge.mjs';
-import { sendStudioKeySequence, sendStudioMouseAction, sendStudioShortcut, virtualDesktopAction } from '../desktop-input.mjs';
+import { dismissStudioDialogs, sendStudioKeySequence, sendStudioMouseAction, sendStudioShortcut, virtualDesktopAction } from '../desktop-input.mjs';
 import { captureStudioWindow, launchOrFocusStudio } from '../desktop-vision.mjs';
 import { datastoreOps, publishPlace, universeOps, uploadAsset } from '../open-cloud.mjs';
 import { rbxmxXmlToTree, writeRbxmxFile } from '../rbxmx.mjs';
@@ -107,6 +108,7 @@ export function createToolExecutor(bridge) {
         const cap = await captureStudioWindow({
           region: args.region || 'full',
           maxWidth: args.maxWidth || 1440,
+          includePopups: Boolean(args.includePopups),
           saveToPath: args.saveToPath,
         });
         return imageAndTextResult([cap], {
@@ -447,6 +449,83 @@ export function createToolExecutor(bridge) {
 
       case 'studio_ui_builder':
         return textResult(await bridge.dispatch('ui_builder', args));
+
+      // ================= DEEP STUDIO SETTINGS, INTERNALS & PHYSICS =================
+      case 'studio_settings_control': {
+        if (args.action === 'read_global_xml') {
+          const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+          const xmlPath = path.join(localAppData, 'Roblox', 'GlobalBasicSettings_13_Studio.xml');
+          if (!fs.existsSync(xmlPath)) {
+            throw new Error(`GlobalBasicSettings_13_Studio.xml not found at ${xmlPath}`);
+          }
+          const raw = fs.readFileSync(xmlPath, 'utf8');
+          const parsed = {};
+          const re = /<(bool|int|float|token|string)\s+name="([^"]+)">([^<]*)<\/\1>/g;
+          let m;
+          while ((m = re.exec(raw)) !== null) {
+            parsed[m[2]] = m[3];
+          }
+          return textResult({
+            ok: true,
+            xmlPath,
+            bytes: Buffer.byteLength(raw, 'utf8'),
+            propertyCount: Object.keys(parsed).length,
+            properties: parsed,
+          });
+        }
+        return textResult(await bridge.dispatch('settings_control', args));
+      }
+
+      case 'studio_visualization_modes':
+        return textResult(await bridge.dispatch('visualization_modes', args));
+
+      case 'studio_deep_inspect':
+        return textResult(await bridge.dispatch('deep_inspect', args));
+
+      case 'studio_physics_collision_groups':
+        return textResult(await bridge.dispatch('physics_collision_groups', args));
+
+      case 'studio_dismiss_overlays': {
+        if (args.dryRun) {
+          return textResult({
+            ok: true,
+            dryRun: true,
+            preferredButtons: args.preferredButtons || ['Ignore', 'Dismiss', 'Cancel', 'Close', 'Not Now', 'OK'],
+            includeCoreGui: args.includeCoreGui !== false,
+            includeWin32Dialogs: args.includeWin32Dialogs !== false,
+          });
+        }
+        const report = { ok: true, coreGui: null, win32Dialogs: null };
+        if (args.includeCoreGui !== false) {
+          try {
+            report.coreGui = await bridge.dispatch('dismiss_overlays', {
+              preferredButtons: args.preferredButtons,
+            });
+          } catch (err) {
+            report.coreGui = { ok: false, error: err?.message || String(err) };
+          }
+        }
+        if (args.includeWin32Dialogs !== false) {
+          try {
+            report.win32Dialogs = await dismissStudioDialogs({
+              preferredButtons: args.preferredButtons,
+              closeFallback: args.closeFallback !== false,
+            });
+          } catch (err) {
+            report.win32Dialogs = { ok: false, error: err?.message || String(err) };
+          }
+        }
+        return textResult(report);
+      }
+
+      case 'studio_inject_icon_block':
+        return textResult(await dispatch('inject_icon_block', args));
+
+      case 'studio_inject_animation':
+        return textResult(await dispatch('inject_animation', args));
+
+      case 'studio_inject_game_system':
+        return textResult(await dispatch('inject_game_system', args));
 
       default:
         throw new Error(`Unknown RoSight MCP tool: ${name}`);

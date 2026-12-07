@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Camera, Crosshair, RotateCcw } from 'lucide-react';
-import { useApp } from './AppProvider';
+import { useApp, type SpatialScanHit, type SpatialScanResult } from './AppProvider';
 
 interface ViewportProps {
   heightClass?: string;
@@ -18,6 +18,9 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
     selectedPartId,
     setSelectedPartId,
     registerCaptureFn,
+    registerSpatialScanFn,
+    spatialScanResult,
+    clearSpatialScan,
     bridge,
     t,
   } = useApp();
@@ -27,7 +30,11 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const partsGroupRef = useRef<THREE.Group | null>(null);
+  const raycastGroupRef = useRef<THREE.Group | null>(null);
+  const baseplateRef = useRef<THREE.Mesh | null>(null);
   const terrainMeshRef = useRef<THREE.Mesh | null>(null);
+  const partsRef = useRef(parts);
+  partsRef.current = parts;
   const dirLightRef = useRef<THREE.DirectionalLight | null>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
   const beaconLightRef = useRef<THREE.PointLight | null>(null);
@@ -104,6 +111,8 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
     const baseplate = new THREE.Mesh(baseGeo, baseMat);
     baseplate.position.set(0, -0.3, 0);
     baseplate.receiveShadow = true;
+    baseplate.userData = { partName: 'Baseplate', partPath: 'game.Workspace.Baseplate' };
+    baseplateRef.current = baseplate;
     scene.add(baseplate);
 
     const grid = new THREE.GridHelper(44, 22, '#2B3242', '#1B202C');
@@ -155,6 +164,96 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
     const partsGroup = new THREE.Group();
     partsGroupRef.current = partsGroup;
     scene.add(partsGroup);
+
+    const raycastGroup = new THREE.Group();
+    raycastGroupRef.current = raycastGroup;
+    scene.add(raycastGroup);
+
+    const clearRayMeshes = () => {
+      while (raycastGroup.children.length > 0) {
+        const obj = raycastGroup.children[0] as THREE.Mesh | THREE.Line;
+        raycastGroup.remove(obj);
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose();
+      }
+    };
+
+    registerSpatialScanFn((): SpatialScanResult | null => {
+      clearRayMeshes();
+      const targets: THREE.Object3D[] = [...partsGroup.children];
+      if (terrainMeshRef.current && terrainMeshRef.current.visible) {
+        targets.push(terrainMeshRef.current);
+      }
+      if (baseplateRef.current) {
+        targets.push(baseplateRef.current);
+      }
+      const raycasterFn = new THREE.Raycaster();
+      const gridOffsets = [-0.46, 0, 0.46];
+      const hits: SpatialScanHit[] = [];
+      let idx = 0;
+
+      for (const ndcY of gridOffsets) {
+        for (const ndcX of gridOffsets) {
+          idx += 1;
+          const ndc = new THREE.Vector2(ndcX, -ndcY);
+          raycasterFn.setFromCamera(ndc, camera);
+          const intersected = raycasterFn.intersectObjects(targets, false);
+          const originPt = raycasterFn.ray.origin.clone().add(raycasterFn.ray.direction.clone().multiplyScalar(2.4));
+
+          if (intersected.length > 0) {
+            const first = intersected[0];
+            const hitPt = first.point.clone();
+            const isPrimary = Boolean(first.object.userData?.partId);
+            const tName =
+              (first.object.userData?.partName as string) ||
+              (first.object === terrainMeshRef.current ? 'BasaltTerrainRing' : 'Baseplate');
+            const tPath =
+              (first.object.userData?.partPath as string) ||
+              (first.object === terrainMeshRef.current
+                ? 'game.Workspace.Terrain'
+                : 'game.Workspace.RoSightObservatory');
+
+            const lineColor = isPrimary ? '#10B981' : '#FF4D2E';
+            const lineGeo = new THREE.BufferGeometry().setFromPoints([originPt, hitPt]);
+            const lineMat = new THREE.LineBasicMaterial({ color: lineColor });
+            raycastGroup.add(new THREE.Line(lineGeo, lineMat));
+
+            const marker = new THREE.Mesh(
+              new THREE.SphereGeometry(isPrimary ? 0.24 : 0.16, 12, 12),
+              new THREE.MeshBasicMaterial({ color: lineColor })
+            );
+            marker.position.copy(hitPt);
+            raycastGroup.add(marker);
+
+            const proj = hitPt.clone().project(camera);
+            hits.push({
+              index: idx,
+              targetName: tName,
+              targetPath: tPath,
+              position: [
+                Math.round(hitPt.x * 100) / 100,
+                Math.round(hitPt.y * 100) / 100,
+                Math.round(hitPt.z * 100) / 100,
+              ],
+              distance: Math.round(first.distance * 10) / 10,
+              screenX: Math.round(((proj.x + 1) * 0.5) * 1000) / 10,
+              screenY: Math.round(((-proj.y + 1) * 0.5) * 1000) / 10,
+              isPrimaryPart: isPrimary,
+            });
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+      return {
+        timestamp: new Date().toLocaleTimeString(),
+        raysCast: 9,
+        hitCount: hits.length,
+        visiblePartCount: partsRef.current.length,
+        hits,
+      };
+    });
 
     // Pointer Orbit + Raycast selection
     const raycaster = new THREE.Raycaster();
@@ -278,9 +377,24 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
       window.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('wheel', onWheel);
       registerCaptureFn(null);
+      registerSpatialScanFn(null);
+      clearRayMeshes();
       renderer.dispose();
     };
-  }, [registerCaptureFn, setSelectedPartId]);
+  }, [registerCaptureFn, registerSpatialScanFn, setSelectedPartId]);
+
+  useEffect(() => {
+    const raycastGroup = raycastGroupRef.current;
+    if (!spatialScanResult && raycastGroup) {
+      while (raycastGroup.children.length > 0) {
+        const obj = raycastGroup.children[0] as THREE.Mesh | THREE.Line;
+        raycastGroup.remove(obj);
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose();
+      }
+    }
+  }, [spatialScanResult]);
 
   // Sync SceneParts into Three.js meshes
   useEffect(() => {
@@ -323,7 +437,7 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
       }
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.userData = { partId: part.id, partName: part.name };
+      mesh.userData = { partId: part.id, partName: part.name, partPath: part.path };
 
       if (isSelected) {
         const edges = new THREE.EdgesGeometry(geo);
@@ -402,17 +516,60 @@ export function HeroViewport3D({ heightClass = 'h-[420px] sm:h-[480px]' }: Viewp
           <span>{bridge.connected ? t.hero.liveMode : t.hero.sandboxMode}</span>
           <span className="text-white/30">|</span>
           <span className="text-white/70">{cameraAngleLabel}</span>
+          {spatialScanResult && (
+            <>
+              <span className="text-white/30">|</span>
+              <span className="text-[#10B981]">
+                RAYCAST {spatialScanResult.hitCount}/{spatialScanResult.raysCast} HITS
+              </span>
+            </>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={resetOrbit}
-          className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-white/12 bg-[#08090C]/85 px-2.5 py-1.5 font-mono text-[11px] text-[#F4F5F7] transition-colors duration-100 hover:border-[#FF4D2E]/60"
-        >
-          <RotateCcw className="h-3 w-3" />
-          <span>Reset Cam</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {spatialScanResult && (
+            <button
+              type="button"
+              onClick={clearSpatialScan}
+              className="pointer-events-auto rounded-md border border-[#10B981]/50 bg-[#08090C]/90 px-2.5 py-1.5 font-mono text-[11px] text-[#10B981] hover:border-[#10B981]"
+            >
+              Clear Rays
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={resetOrbit}
+            className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-white/12 bg-[#08090C]/85 px-2.5 py-1.5 font-mono text-[11px] text-[#F4F5F7] transition-colors duration-100 hover:border-[#FF4D2E]/60"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Reset Cam</span>
+          </button>
+        </div>
       </div>
+
+      {/* Live 2D Raycast Reticle Pins Overlay */}
+      {spatialScanResult && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-label="Spatial Raycast Reticle Overlay">
+          {spatialScanResult.hits.map((hit) => (
+            <div
+              key={hit.index}
+              style={{ left: `${hit.screenX}%`, top: `${hit.screenY}%` }}
+              className="absolute -translate-x-1/2 -translate-y-1/2"
+            >
+              <div
+                className={`h-4 w-4 rounded-full border-2 ${
+                  hit.isPrimaryPart
+                    ? 'border-[#10B981] bg-[#10B981]/25'
+                    : 'border-[#FF4D2E] bg-[#FF4D2E]/20'
+                }`}
+              />
+              <span className="mt-0.5 block whitespace-nowrap rounded bg-[#08090C]/85 px-1 py-0.5 font-mono text-[9px] text-[#F4F5F7]">
+                #{hit.index} {hit.targetName}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Bottom Telemetry Strip */}
       <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

@@ -21,6 +21,7 @@ public static class RoSightWin32 {
 
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiFlag);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
@@ -31,6 +32,10 @@ public static class RoSightWin32 {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);
   [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+  static RoSightWin32() {
+    try { SetProcessDpiAwarenessContext((IntPtr)(-4)); } catch {}
+  }
 
   public static IntPtr FindStudioWindow() {
     var procs = Process.GetProcessesByName("RobloxStudioBeta");
@@ -89,7 +94,7 @@ public static class RoSightWin32 {
     return samples > 0 && nonBlack < (samples / 15);
   }
 
-  public static string CaptureStudio(string region, int maxWidth) {
+  public static string CaptureStudio(string region, int maxWidth, bool includePopups) {
     IntPtr hWnd = FindStudioWindow();
     if (hWnd == IntPtr.Zero) throw new Exception("NO_STUDIO_WINDOW");
 
@@ -101,13 +106,19 @@ public static class RoSightWin32 {
 
     using (var fullBmp = new Bitmap(fullW, fullH, PixelFormat.Format24bppRgb)) {
       using (var g = Graphics.FromImage(fullBmp)) {
-        IntPtr hdc = g.GetHdc();
-        bool ok = PrintWindow(hWnd, hdc, 2);
-        g.ReleaseHdc(hdc);
-        if (!ok || IsMostlyBlack(fullBmp)) {
+        if (includePopups) {
           SetForegroundWindow(hWnd);
-          System.Threading.Thread.Sleep(180);
+          System.Threading.Thread.Sleep(150);
           g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(fullW, fullH), CopyPixelOperation.SourceCopy);
+        } else {
+          IntPtr hdc = g.GetHdc();
+          bool ok = PrintWindow(hWnd, hdc, 2);
+          g.ReleaseHdc(hdc);
+          if (!ok || IsMostlyBlack(fullBmp)) {
+            SetForegroundWindow(hWnd);
+            System.Threading.Thread.Sleep(180);
+            g.CopyFromScreen(r.Left, r.Top, 0, 0, new Size(fullW, fullH), CopyPixelOperation.SourceCopy);
+          }
         }
       }
 
@@ -165,10 +176,10 @@ function getHelperScriptPath() {
   fs.mkdirSync(dir, { recursive: true });
   const scriptPath = path.join(dir, 'RoSightCapture.ps1');
   const scriptBody = [
-    'param([string]$Mode = "capture", [string]$Region = "full", [int]$MaxWidth = 1440)',
+    'param([string]$Mode = "capture", [string]$Region = "full", [int]$MaxWidth = 1440, [bool]$IncludePopups = $false)',
     `$src = @'\n${WIN32_CAPTURE_CSHARP}\n'@`,
     'Add-Type -TypeDefinition $src -ReferencedAssemblies System.Drawing,System.Windows.Forms -ErrorAction Stop',
-    'if ($Mode -eq "capture") { [RoSightWin32]::CaptureStudio($Region, $MaxWidth) }',
+    'if ($Mode -eq "capture") { [RoSightWin32]::CaptureStudio($Region, $MaxWidth, $IncludePopups) }',
     'elseif ($Mode -eq "focus") { $ok = [RoSightWin32]::FocusStudio(); Write-Output $ok }',
   ].join('\n');
   fs.writeFileSync(scriptPath, scriptBody, 'utf8');
@@ -204,7 +215,7 @@ export function getRobloxPluginsDir() {
   return path.join(localAppData, 'Roblox', 'Plugins');
 }
 
-export async function captureStudioWindow({ region = 'full', maxWidth = 1440, saveToPath } = {}) {
+export async function captureStudioWindow({ region = 'full', maxWidth = 1440, includePopups = false, saveToPath } = {}) {
   if (process.platform !== 'win32') {
     throw new Error('Win32 Studio window capture is currently supported on Windows.');
   }
@@ -223,6 +234,8 @@ export async function captureStudioWindow({ region = 'full', maxWidth = 1440, sa
       region,
       '-MaxWidth',
       String(maxWidth),
+      '-IncludePopups',
+      includePopups ? '$true' : '$false',
     ],
     { maxBuffer: 25 * 1024 * 1024, timeout: 15_000 }
   );

@@ -626,6 +626,89 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
     ],
     sampleArgs: { preset: 'telemetry_overlay', parentPath: 'game.StarterGui', accentColor: '#FF4D2E' },
   },
+  {
+    name: 'studio_settings_control',
+    category: 'catalog',
+    description: 'Reads or writes Studio IDE groups (Studio, Rendering, Physics, Diagnostics, Network), DraggerService snap increments, and UserGameSettings XML.',
+    params: [
+      { name: 'action', type: '"list_groups" | "get" | "set" | "get_dragger" | "set_dragger" | "get_user_game_settings"', required: true, description: 'Settings action' },
+      { name: 'group', type: 'string', required: false, description: 'Settings group name' },
+    ],
+    sampleArgs: { action: 'list_groups' },
+  },
+  {
+    name: 'studio_visualization_modes',
+    category: 'catalog',
+    description: 'Lists or toggles Roblox Studio VisualizationModeService viewport overlays and debug visualization categories.',
+    params: [
+      { name: 'action', type: '"list" | "set"', required: true, description: 'Visualization action' },
+      { name: 'categoryName', type: 'string', required: false, description: 'Category identifier' },
+      { name: 'enabled', type: 'boolean', required: false, description: 'Enable or disable category' },
+    ],
+    sampleArgs: { action: 'list' },
+  },
+  {
+    name: 'studio_deep_inspect',
+    category: 'catalog',
+    description: 'Deep-inspects all DataModel services, ReflectionService class definitions, CoreGui overlays, and active PluginGui panels.',
+    params: [
+      { name: 'action', type: '"all_services" | "reflect_class" | "core_gui" | "plugin_guis" | "selection_details"', required: true, description: 'Deep inspection target' },
+      { name: 'className', type: 'string', required: false, description: 'Class name for ReflectionService lookup' },
+    ],
+    sampleArgs: { action: 'all_services' },
+  },
+  {
+    name: 'studio_physics_collision_groups',
+    category: 'catalog',
+    description: 'Manages PhysicsService CollisionGroups: list groups, register, unregister, configure collidability matrix, and assign BaseParts.',
+    params: [
+      { name: 'action', type: '"list" | "register" | "unregister" | "set_collidable" | "assign_part"', required: true, description: 'CollisionGroup action' },
+      { name: 'groupName', type: 'string', required: false, description: 'Collision group name' },
+    ],
+    sampleArgs: { action: 'list' },
+  },
+  {
+    name: 'studio_dismiss_overlays',
+    category: 'catalog',
+    description: 'Autonomously dismisses Roblox Studio top modals (Auto Recovery) and CoreGui notification banners via Win32 UIAutomation + GuiObject visibility.',
+    params: [
+      { name: 'preferredButtons', type: 'string[]', required: false, description: 'Preferred dialog button labels' },
+      { name: 'dryRun', type: 'boolean', required: false, description: 'Inspect overlays without closing' },
+    ],
+    sampleArgs: { preferredButtons: ['Ignore', 'Dismiss', 'Cancel', 'Close'], dryRun: true },
+  },
+  {
+    name: 'studio_inject_icon_block',
+    category: 'catalog',
+    description: 'Injects a real 3D voxel Icon Block Model (crown, star, heart, sword, shield, bolt, or custom matrix) with Neon parts, PointLight, BillboardGui, and spin controller.',
+    params: [
+      { name: 'preset', type: '"crown" | "star" | "heart" | "sword" | "shield" | "coin" | "gem" | "bolt" | "trophy" | "key" | "skull" | "arrow"', required: false, description: 'Voxel icon preset' },
+      { name: 'position', type: 'Vector3', required: false, description: 'World spawn coordinates' },
+      { name: 'animateSpin', type: 'boolean', required: false, description: 'Attach live rotation script' },
+    ],
+    sampleArgs: { preset: 'crown', position: { x: 0, y: 6, z: 0 }, animateSpin: true },
+  },
+  {
+    name: 'studio_inject_animation',
+    category: 'catalog',
+    description: 'Injects real KeyframeSequence assets (Keyframe + Pose tree) into ReplicatedStorage.RoSightAnimations or attaches procedural CFrame/Tween scripts.',
+    params: [
+      { name: 'mode', type: '"keyframe_sequence" | "tween_loop" | "cframe_procedural"', required: false, description: 'Animation injection mode' },
+      { name: 'preset', type: '"hero_victory" | "collect_burst" | "walk_cycle" | "sword_slash"', required: false, description: 'Keyframe preset' },
+    ],
+    sampleArgs: { mode: 'keyframe_sequence', preset: 'hero_victory', name: 'HeroVictoryAnim' },
+  },
+  {
+    name: 'studio_inject_game_system',
+    category: 'catalog',
+    description: 'Injects a complete playable Roblox game blueprint (map geometry, 3D Icon Blocks, KeyframeSequence, RemoteEvents, Server rules engine, HUD & client controller).',
+    params: [
+      { name: 'blueprint', type: '"paintball_city" | "coin_arena" | "obby_course" | "checkpoint_race" | "battle_ring"', required: false, description: 'Playable game blueprint' },
+      { name: 'targetScore', type: 'number', required: false, description: 'Victory score target' },
+      { name: 'botCount', type: 'number', required: false, description: 'Autonomous AI bots count' },
+    ],
+    sampleArgs: { blueprint: 'paintball_city', targetScore: 100, botCount: 12 },
+  },
 ];
 
 export interface ExtendedDomainSummary {
@@ -636,20 +719,20 @@ export interface ExtendedDomainSummary {
   description: string;
 }
 
-export const EXTENDED_CATALOG_TOTAL = 1288;
+export const EXTENDED_CATALOG_TOTAL = 1366;
 export const SHORTCUTS_TOTAL = 315;
 
 export const EXTENDED_CATALOG_DOMAINS: ExtendedDomainSummary[] = [
   { id: 'shortcuts', label: 'Keyboard Shortcuts & Combos', count: 315, sampleToolId: 'shortcut_paste_into', description: 'Ctrl, Shift, Alt, Ctrl+Shift, Ctrl+Alt, Shift+Alt, F1-F12, and Camera WASD+QE bindings.' },
   { id: 'instances', label: 'Creatable Roblox Classes', count: 188, sampleToolId: 'create_part', description: 'Parts, Constraints, Lights, GUIs, Audio API nodes, TerrainDetails, and Controllers.' },
   { id: 'materials_terrain', label: 'Materials, PBR Swatches & Terrain', count: 163, sampleToolId: 'terrain_cylinder_basalt', description: '44 Enum.Material appliers, 93 Terrain voxel sculptors, and 26 PBR material swatches.' },
+  { id: 'workflow_cloud', label: 'Desktop 2, Injectors, Dismiss & Cloud', count: 137, sampleToolId: 'game_blueprint_paintball_city', description: 'Virtual Desktop 2, Game/Icon/Anim Injectors, Modal Dismiss, Settings, and Open Cloud v1/v2.' },
   { id: 'luau_scripts', label: 'Luau Templates & Audits', count: 122, sampleToolId: 'script_create_leaderstats_currency', description: 'Modular Server/Client/Module scripts, live DataModel audits, and global script grep.' },
   { id: 'prefabs', label: '3D Architectural Prefabs', count: 120, sampleToolId: 'prefab_observatory_beacon_standard', description: 'Multi-part beacons, portals, towers, bridges, stairs, trees, and obby mechanics.' },
   { id: 'ui_hud', label: 'UI, HUD & SurfaceGui Builders', count: 88, sampleToolId: 'ui_telemetry_overlay_orange', description: 'ScreenGui, SurfaceGui, and BillboardGui layouts across 11 curated color palettes.' },
   { id: 'lighting_vfx', label: 'Lighting & VFX Rigs', count: 87, sampleToolId: 'lighting_golden_hour', description: 'Atmosphere, Bloom, 24-hour ClockTime presets, ParticleEmitters, Fires, and Highlights.' },
   { id: 'physics_transform', label: 'Alignment, Arrays & Physics', count: 84, sampleToolId: 'array_radial_8', description: 'Align, distribute, grid snap, raycast drop-to-floor, mirror, weld, rotate, and scale.' },
   { id: 'camera_vision', label: 'Camera & Dual-Layer Vision', count: 62, sampleToolId: 'vision_window_full_1440', description: 'Ortho/hero camera presets, FOV 20-120, 1x1..9x9 raycast scans, and Win32 captures.' },
-  { id: 'workflow_cloud', label: 'Desktop 2, Playtest & Cloud', count: 59, sampleToolId: 'desktop_launch_studio_2', description: 'Virtual Desktop switching, Run/Pause/Stop, RBXMX round-trip, and Open Cloud v1/v2.' },
 ];
 
 export interface FeaturedShortcut {

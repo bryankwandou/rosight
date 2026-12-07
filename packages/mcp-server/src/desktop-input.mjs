@@ -228,6 +228,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Windows.Automation;
 using Microsoft.Win32;
 
 public static class RoSightInput {
@@ -294,6 +295,7 @@ public static class RoSightInput {
   [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
 
   [ComImport]
   [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -737,6 +739,91 @@ public static class RoSightInput {
       JsonEsc(action), sx, sy, ex, ey, winW, winH
     );
   }
+
+  public static string DismissDialogs(string[] preferredButtons, bool closeFallback) {
+    var procs = Process.GetProcessesByName("RobloxStudioBeta");
+    if (procs.Length == 0) {
+      return "{\\"ok\\":true,\\"studioRunning\\":false,\\"dialogsFound\\":0,\\"dismissed\\":[]}";
+    }
+    var pids = new HashSet<uint>();
+    foreach (var p in procs) pids.Add((uint)p.Id);
+
+    uint mainPid;
+    IntPtr mainHwnd = FindStudioWindow(out mainPid);
+    string mainTitle = mainHwnd != IntPtr.Zero ? GetWindowTitle(mainHwnd) : "";
+
+    var dialogs = new List<IntPtr>();
+    EnumWindows((hWnd, lParam) => {
+      if (hWnd == mainHwnd) return true;
+      if (!IsWindowVisible(hWnd)) return true;
+      uint pid;
+      GetWindowThreadProcessId(hWnd, out pid);
+      if (!pids.Contains(pid)) return true;
+      RECT r;
+      if (!GetWindowRect(hWnd, out r)) return true;
+      int w = Math.Max(0, r.Right - r.Left);
+      int h = Math.Max(0, r.Bottom - r.Top);
+      if (w >= 160 && h >= 80) {
+        dialogs.Add(hWnd);
+      }
+      return true;
+    }, IntPtr.Zero);
+
+    var dismissedSb = new StringBuilder("[");
+    int count = 0;
+    foreach (IntPtr hDlg in dialogs) {
+      string dlgTitle = GetWindowTitle(hDlg);
+      string method = "none";
+      string btnName = "";
+      try {
+        var root = AutomationElement.FromHandle(hDlg);
+        if (root != null) {
+          var btns = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+          AutomationElement chosen = null;
+          if (preferredButtons != null) {
+            foreach (string pref in preferredButtons) {
+              for (int i = 0; i < btns.Count; i++) {
+                string n = (btns[i].Current.Name ?? "").Trim();
+                if (string.Equals(n, pref, StringComparison.OrdinalIgnoreCase)) {
+                  chosen = btns[i];
+                  btnName = n;
+                  break;
+                }
+              }
+              if (chosen != null) break;
+            }
+          }
+          if (chosen != null) {
+            object patObj;
+            if (chosen.TryGetCurrentPattern(InvokePattern.Pattern, out patObj)) {
+              ((InvokePattern)patObj).Invoke();
+              method = "uia_invoke";
+            }
+          }
+        }
+      } catch (Exception ex) {
+        method = "uia_err:" + ex.Message;
+      }
+
+      if (method == "none" && closeFallback) {
+        PostMessage(hDlg, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+        method = "wm_close";
+      }
+
+      if (count > 0) dismissedSb.Append(",");
+      dismissedSb.AppendFormat(
+        "{{\\"title\\":\\"{0}\\",\\"method\\":\\"{1}\\",\\"button\\":\\"{2}\\"}}",
+        JsonEsc(dlgTitle), JsonEsc(method), JsonEsc(btnName)
+      );
+      count++;
+    }
+    dismissedSb.Append("]");
+
+    return String.Format(
+      "{{\\"ok\\":true,\\"studioRunning\\":true,\\"mainWindowTitle\\":\\"{0}\\",\\"dialogsFound\\":{1},\\"dismissed\\":{2}}}",
+      JsonEsc(mainTitle), dialogs.Count, dismissedSb.ToString()
+    );
+  }
 }
 `;
 
@@ -747,7 +834,7 @@ function ensureInputHelperScript() {
   const scriptBody = [
     'param([string]$PayloadJson = "")',
     `$src = @'\n${WIN32_INPUT_CSHARP}\n'@`,
-    'Add-Type -TypeDefinition $src -ErrorAction Stop',
+    'Add-Type -TypeDefinition $src -ReferencedAssemblies UIAutomationClient,UIAutomationTypes -ErrorAction Stop',
     '$req = if ($PayloadJson) { $PayloadJson | ConvertFrom-Json } else { [pscustomobject]@{} }',
     '$cmd = $req.cmd',
     'if ($cmd -eq "desktop_status") { [RoSightInput]::GetDesktopStatus() }',
@@ -788,6 +875,10 @@ function ensureInputHelperScript() {
     '    [double]$req.toNx, [double]$req.toNy, [int]$req.toX, [int]$req.toY, [bool]$req.useToNorm,',
     '    [int]$req.delta, [int]$req.steps, [int[]]$mods, [bool]$req.focusStudio',
     '  )',
+    '}',
+    'elseif ($cmd -eq "dismiss_dialogs") {',
+    '  $btns = @(); if ($req.preferredButtons) { $btns = @($req.preferredButtons | ForEach-Object { [string]$_ }) }',
+    '  [RoSightInput]::DismissDialogs([string[]]$btns, [bool]$req.closeFallback)',
     '}',
   ].join('\n');
 
@@ -1071,4 +1162,23 @@ export async function virtualDesktopAction({
     default:
       throw new Error(`Unsupported virtual desktop action: ${action}`);
   }
+}
+
+/**
+ * Finds and dismisses floating Roblox Studio Win32/Qt modal dialogs (e.g. Auto Recovery File Found)
+ * using UI Automation button invocation with WM_CLOSE fallback.
+ */
+export async function dismissStudioDialogs({
+  preferredButtons = ['Ignore', 'Dismiss', 'Cancel', 'Close', 'Not Now', 'OK'],
+  closeFallback = true,
+  dryRun = false,
+} = {}) {
+  if (dryRun) {
+    return { ok: true, dryRun: true, preferredButtons, closeFallback };
+  }
+  return await runInputPs({
+    cmd: 'dismiss_dialogs',
+    preferredButtons,
+    closeFallback: closeFallback !== false,
+  });
 }

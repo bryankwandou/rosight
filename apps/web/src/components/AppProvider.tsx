@@ -32,6 +32,25 @@ export interface ConsoleEntry {
   message: string;
 }
 
+export interface SpatialScanHit {
+  index: number;
+  targetName: string;
+  targetPath: string;
+  position: [number, number, number];
+  distance: number;
+  screenX: number;
+  screenY: number;
+  isPrimaryPart: boolean;
+}
+
+export interface SpatialScanResult {
+  timestamp: string;
+  raysCast: number;
+  hitCount: number;
+  visiblePartCount: number;
+  hits: SpatialScanHit[];
+}
+
 const INITIAL_PARTS: ScenePart[] = [
   {
     id: 'plinth-base',
@@ -131,12 +150,18 @@ interface AppContextValue {
   lastRpc: string;
   consoleLogs: ConsoleEntry[];
   capturedPng: string | null;
+  spatialScanResult: SpatialScanResult | null;
   registerCaptureFn: (fn: (() => string | null) | null) => void;
+  registerSpatialScanFn: (fn: (() => SpatialScanResult | null) | null) => void;
+  clearSpatialScan: () => void;
+  clearCapturedPng: () => void;
   spawnSignalPart: () => void;
+  injectIconBlockInScene: (preset?: 'crown' | 'star' | 'bolt' | 'shield') => void;
+  injectPaintballScene: () => void;
   setLightingPreset: (preset: LightingPreset) => void;
   toggleTerrainRing: () => void;
   triggerCapture: () => string | null;
-  triggerSpatialScan: () => void;
+  triggerSpatialScan: () => SpatialScanResult | null;
   resetObservatory: () => void;
 }
 
@@ -150,6 +175,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [terrainRing, setTerrainRing] = useState<boolean>(true);
   const [selectedPartId, setSelectedPartId] = useState<string>('beacon-core');
   const [capturedPng, setCapturedPng] = useState<string | null>(null);
+  const [spatialScanResult, setSpatialScanResult] = useState<SpatialScanResult | null>(null);
   const [lastRpc, setLastRpc] = useState<string>(
     JSON.stringify(
       {
@@ -166,7 +192,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     )
   );
   const [consoleLogs, setConsoleLogs] = useState<ConsoleEntry[]>([
-    { id: 'log-1', level: 'Info', message: '[RoSight] Spatial WebGL viewport initialized (42 MCP tools loaded).' },
+    { id: 'log-1', level: 'Info', message: '[RoSight] Spatial WebGL viewport initialized (60 MCP tools + 1,366 actions).' },
     { id: 'log-2', level: 'Output', message: '[RoSight] Built RoSightObservatory (8 instances, Undo recording committed).' },
   ]);
   const [bridge, setBridge] = useState<BridgeHealth>({
@@ -179,6 +205,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
 
   const captureFnRef = useRef<(() => string | null) | null>(null);
+  const spatialScanFnRef = useRef<(() => SpatialScanResult | null) | null>(null);
   const spawnCounterRef = useRef(1);
 
   useEffect(() => {
@@ -253,6 +280,106 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const registerCaptureFn = useCallback((fn: (() => string | null) | null) => {
     captureFnRef.current = fn;
   }, []);
+
+  const registerSpatialScanFn = useCallback((fn: (() => SpatialScanResult | null) | null) => {
+    spatialScanFnRef.current = fn;
+  }, []);
+
+  const clearSpatialScan = useCallback(() => {
+    setSpatialScanResult(null);
+  }, []);
+
+  const clearCapturedPng = useCallback(() => {
+    setCapturedPng(null);
+  }, []);
+
+  const injectIconBlockInScene = useCallback(
+    (preset: 'crown' | 'star' | 'bolt' | 'shield' = 'crown') => {
+      const idx = spawnCounterRef.current++;
+      const colorMap: Record<string, string> = {
+        crown: '#FFD038',
+        star: '#40E0FF',
+        bolt: '#FF842A',
+        shield: '#38E090',
+      };
+      const col = colorMap[preset] || '#FFD038';
+      const offsetX = ((idx % 4) - 1.5) * 4.2;
+      const offsetZ = idx % 2 === 0 ? -7.5 : 7.5;
+      const voxels: ScenePart[] = [
+        {
+          id: `icon-${preset}-base-${idx}`,
+          name: `Icon_${preset}_Base_${idx}`,
+          className: 'Part',
+          path: `game.Workspace.VoxelIconBlocks.${preset}_${idx}.Pedestal`,
+          position: [offsetX, 0.7, offsetZ],
+          size: [2.4, 0.6, 2.4],
+          color: '#202836',
+          material: 'Metal',
+        },
+        {
+          id: `icon-${preset}-core-${idx}`,
+          name: `Icon_${preset}_Voxel_${idx}`,
+          className: 'Part',
+          path: `game.Workspace.VoxelIconBlocks.${preset}_${idx}.CoreVoxel`,
+          position: [offsetX, 2.5, offsetZ],
+          size: [1.6, 1.6, 1.6],
+          color: col,
+          material: 'Neon',
+          rotationDeg: [0, 45, 0],
+        },
+      ];
+      setParts((prev) => [...prev, ...voxels]);
+      setSelectedPartId(voxels[1].id);
+      setLastRpc(
+        JSON.stringify(
+          {
+            jsonrpc: '2.0',
+            id: idx + 80,
+            method: 'tools/call',
+            params: {
+              name: 'studio_inject_icon_block',
+              arguments: { preset, position: { x: offsetX, y: 2.5, z: offsetZ }, animateSpin: true },
+            },
+          },
+          null,
+          2
+        )
+      );
+      appendLog('Output', `[MCP] studio_inject_icon_block (${preset}) -> Voxel Icon spawned with SpinController.`);
+    },
+    [appendLog]
+  );
+
+  const injectPaintballScene = useCallback(() => {
+    const paintballParts: ScenePart[] = [
+      ...INITIAL_PARTS,
+      { id: 'pb-tower-nw', name: 'SkyTowerNorthWest', className: 'Part', path: 'game.Workspace.PaintballCity.Buildings.Building_1', position: [-14, 7, -14], size: [4.2, 14, 4.2], color: '#C6D6E8', material: 'SmoothPlastic' },
+      { id: 'pb-tower-ne', name: 'SkyTowerNorthEast', className: 'Part', path: 'game.Workspace.PaintballCity.Buildings.Building_2', position: [14, 9, -14], size: [4.6, 18, 4.6], color: '#7AC6EC', material: 'Glass' },
+      { id: 'pb-tower-sw', name: 'DepotSouthWest', className: 'Part', path: 'game.Workspace.PaintballCity.Buildings.Building_3', position: [-14, 5.5, 14], size: [4.4, 11, 4.4], color: '#F2D0B2', material: 'SmoothPlastic' },
+      { id: 'pb-car-blue', name: 'BlueStreetCar', className: 'Part', path: 'game.Workspace.PaintballCity.VehiclesAndCover.StreetCar_1', position: [-8, 1.1, 0], size: [3.2, 1.6, 1.8], color: '#349CFF', material: 'SmoothPlastic' },
+      { id: 'pb-car-orange', name: 'OrangeStreetCar', className: 'Part', path: 'game.Workspace.PaintballCity.VehiclesAndCover.StreetCar_2', position: [8, 1.1, 0], size: [3.2, 1.6, 1.8], color: '#FF7C2A', material: 'SmoothPlastic' },
+      { id: 'pb-crown-icon', name: 'CrownTrophyIcon', className: 'Part', path: 'game.Workspace.PaintballCity.VoxelIconBlocks.CrownTrophyIcon', position: [0, 8.2, 0], size: [1.8, 1.8, 1.8], color: '#FFCE34', material: 'Neon', rotationDeg: [15, 45, 0] },
+    ];
+    setParts(paintballParts);
+    setSelectedPartId('pb-crown-icon');
+    setLighting('studio_daylight');
+    setLastRpc(
+      JSON.stringify(
+        {
+          jsonrpc: '2.0',
+          id: 99,
+          method: 'tools/call',
+          params: {
+            name: 'studio_inject_game_system',
+            arguments: { blueprint: 'paintball_city', name: 'PaintballCity', targetScore: 100, botCount: 12 },
+          },
+        },
+        null,
+        2
+      )
+    );
+    appendLog('Output', '[MCP] studio_inject_game_system (paintball_city) -> 1024x1024 City, 12 Bots & PaintballBlaster loaded.');
+  }, [appendLog]);
 
   const spawnSignalPart = useCallback(() => {
     const idx = spawnCounterRef.current++;
@@ -373,6 +500,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [appendLog]);
 
   const triggerSpatialScan = useCallback(() => {
+    const liveScan = spatialScanFnRef.current ? spatialScanFnRef.current() : null;
+    const result: SpatialScanResult = liveScan || {
+      timestamp: new Date().toLocaleTimeString(),
+      raysCast: 9,
+      hitCount: Math.min(9, parts.length),
+      visiblePartCount: parts.length,
+      hits: parts.slice(0, 6).map((p, i) => ({
+        index: i + 1,
+        targetName: p.name,
+        targetPath: p.path,
+        position: p.position,
+        distance: Math.round(Math.hypot(p.position[0] - 12, p.position[1] - 10, p.position[2] - 12) * 10) / 10,
+        screenX: 25 + (i % 3) * 25,
+        screenY: 32 + Math.floor(i / 3) * 28,
+        isPrimaryPart: true,
+      })),
+    };
+    setSpatialScanResult(result);
     setLastRpc(
       JSON.stringify(
         {
@@ -381,17 +526,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           method: 'tools/call',
           params: { name: 'studio_spatial_scan', arguments: { rootPath: 'game.Workspace.RoSightObservatory', raycastGrid: 3 } },
           resultSummary: {
-            visiblePartCount: parts.length,
-            rayHits: 9,
-            selectedPart: parts.find((p) => p.id === selectedPartId)?.path || 'none',
+            raysCast: result.raysCast,
+            hitCount: result.hitCount,
+            visiblePartCount: result.visiblePartCount,
+            sampleHits: result.hits.slice(0, 3).map((h) => ({ target: h.targetName, distance: h.distance, pos: h.position })),
           },
         },
         null,
         2
       )
     );
-    appendLog('Output', `[MCP] studio_spatial_scan -> ${parts.length} BaseParts projected; 9/9 raycast hits.`);
-  }, [appendLog, parts, selectedPartId]);
+    appendLog(
+      'Output',
+      `[MCP] studio_spatial_scan -> ${result.hitCount}/${result.raysCast} raycast hits (${result.visiblePartCount} BaseParts).`
+    );
+    return result;
+  }, [appendLog, parts]);
 
   const resetObservatory = useCallback(() => {
     spawnCounterRef.current = 1;
@@ -400,6 +550,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTerrainRing(true);
     setSelectedPartId('beacon-core');
     setCapturedPng(null);
+    setSpatialScanResult(null);
     appendLog('Info', '[MCP] studio_undo_redo -> Observatory reset to baseline.');
   }, [appendLog]);
 
@@ -420,8 +571,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastRpc,
         consoleLogs,
         capturedPng,
+        spatialScanResult,
         registerCaptureFn,
+        registerSpatialScanFn,
+        clearSpatialScan,
+        clearCapturedPng,
         spawnSignalPart,
+        injectIconBlockInScene,
+        injectPaintballScene,
         setLightingPreset,
         toggleTerrainRing,
         triggerCapture,

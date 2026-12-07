@@ -19,7 +19,7 @@ end)
 local BRIDGE_PORT = "__ROSIGHT_BRIDGE_PORT__"
 local BRIDGE_TOKEN = "__ROSIGHT_BRIDGE_TOKEN__"
 local BASE_URL = "http://127.0.0.1:" .. BRIDGE_PORT
-local PLUGIN_VERSION = "2.0.0"
+local PLUGIN_VERSION = "2.2.0"
 
 local sessionMode = if RunService:IsEdit()
 	then "Edit"
@@ -1898,6 +1898,1185 @@ function Handlers.ui_builder(args)
 	end)
 end
 
+local telemetryWidget: DockWidgetPluginGui? = nil
+
+local SETTINGS_KEYS = {
+	Studio = {
+		"Theme", "Font", "Tab Width", "Auto-Indent Rule", "Show Grid",
+		"Grid Size", "Rotate Increment", "Camera Speed", "Camera Mouse Wheel Speed",
+		"Camera Shift Speed", "Script Editor Color Preset", "Text Wrapping",
+		"Highlight Current Line", "Enable Autocomplete", "Format On Type",
+		"Show Diagnostics Bar", "Show Whitespace", "Basic Objects Display Mode",
+	},
+	Rendering = {
+		"QualityLevel", "EditQualityLevel", "GraphicsMode", "MeshPartDetailLevel",
+		"ReloadAssets", "EnableFRM", "FramerateManagerMode",
+	},
+	Physics = {
+		"AreRegionsShown", "AreContactPointsShown", "AreAwakePartsHighlighted",
+		"AreAssembliesShown", "AreAnchorsShown", "AreOwnersShown", "ShowDecompositionGeometry",
+		"PhysicsEnvironmentalThrottle", "ThrottleAdjustTime",
+	},
+	Network = {
+		"HttpProxyEnabled", "HttpProxyURL", "IncomingReplicationLag",
+		"PrintJoinSizeBreakdown", "PrintPhysicsErrors", "RenderStreamedRegions",
+	},
+	Diagnostics = {
+		"ReportSoundWarnings", "IsScriptStackTracingEnabled",
+	},
+	["Task Scheduler"] = {
+		"SchedulerDutyCycle", "SchedulerRate", "ThreadPoolSize",
+	},
+	["Game Options"] = {
+		"VideoQuality",
+	},
+	Lua = {
+		"DefaultWaitTime", "AreScriptStartsReported",
+	},
+}
+
+local function resolveSettingsGroup(groupName: string): any
+	if groupName == "StudioService" then
+		return game:GetService("StudioService")
+	elseif groupName == "DraggerService" then
+		return game:GetService("DraggerService")
+	elseif groupName == "UserGameSettings" then
+		return UserSettings():GetService("UserGameSettings")
+	end
+	local s = settings()
+	return (s :: any)[groupName]
+end
+
+function Handlers.settings_control(args)
+	local action = tostring(args.action or "get_all")
+
+	if action == "set_theme" then
+		local targetName = string.lower(tostring(args.theme or "Dark"))
+		local studio = settings().Studio
+		if not args.forceUnsafe then
+			return {
+				ok = false,
+				theme = studio.Theme.Name,
+				reason = "Studio.Theme write requires UIContext main thread in Studio 0.749+; pass forceUnsafe=true only when synchronized, or use Studio Settings UI.",
+			}
+		end
+		local themes = studio:GetAvailableThemes()
+		local chosen = nil
+		for _, t in ipairs(themes) do
+			if string.lower(t.Name) == targetName then
+				chosen = t
+				break
+			end
+		end
+		if not chosen then
+			error("Theme not found: " .. tostring(args.theme))
+		end
+		studio.Theme = chosen
+		return { ok = true, theme = studio.Theme.Name }
+	end
+
+	if action == "set_setting" then
+		local groupName = tostring(args.group or "Studio")
+		local propName = tostring(args.property or "")
+		if propName == "" then
+			error("property is required")
+		end
+		local targetObj = resolveSettingsGroup(groupName)
+		if not targetObj then
+			error("Settings group not found: " .. groupName)
+		end
+		local okPrev, prevVal = pcall(function()
+			return (targetObj :: any)[propName]
+		end)
+		local converted = decodeTypedValue(propName, args.value, if okPrev then prevVal else nil)
+		local okSet, errSet = pcall(function()
+			(targetObj :: any)[propName] = converted
+		end)
+		if not okSet then
+			error("Failed to set " .. groupName .. "." .. propName .. ": " .. tostring(errSet))
+		end
+		local okNow, nowVal = pcall(function()
+			return (targetObj :: any)[propName]
+		end)
+		return {
+			ok = true,
+			group = groupName,
+			property = propName,
+			previous = if okPrev then serializeValue(prevVal) else nil,
+			current = if okNow then serializeValue(nowVal) else nil,
+		}
+	end
+
+	local out: any = {
+		groups = {},
+		availableThemes = {},
+		draggerService = {},
+		studioService = {},
+		userGameSettings = {},
+	}
+	local okS, s = pcall(function()
+		return settings()
+	end)
+	if okS and s then
+		for gName, keyList in pairs(SETTINGS_KEYS) do
+			local okG, grp = pcall(function()
+				return (s :: any)[gName]
+			end)
+			if okG and grp then
+				local vals = {}
+				for _, k in ipairs(keyList) do
+					local okP, v = pcall(function()
+						return (grp :: any)[k]
+					end)
+					if okP then
+						vals[k] = serializeValue(v)
+					end
+				end
+				out.groups[gName] = vals
+			end
+		end
+		pcall(function()
+			for _, t in ipairs(s.Studio:GetAvailableThemes()) do
+				table.insert(out.availableThemes, t.Name)
+			end
+		end)
+	end
+
+	local ds = game:GetService("DraggerService")
+	for _, k in ipairs({
+		"LinearSnapEnabled", "LinearSnapIncrement", "AngleSnapEnabled", "AngleSnapIncrement",
+		"CollisionsEnabled", "JointsEnabled", "ShowPivotIndicator",
+		"DraggerCoordinateSpace", "DraggerMovementMode",
+	}) do
+		local okP, v = pcall(function()
+			return (ds :: any)[k]
+		end)
+		if okP then
+			out.draggerService[k] = serializeValue(v)
+		end
+	end
+
+	local ss = game:GetService("StudioService")
+	for _, k in ipairs({
+		"GridSize", "RotateIncrement", "UseLocalSpace", "StudioLocaleId",
+		"DraggerSolveConstraints", "DrawConstraintsOnTop", "ShowConstraintDetails",
+	}) do
+		local okP, v = pcall(function()
+			return (ss :: any)[k]
+		end)
+		if okP then
+			out.studioService[k] = serializeValue(v)
+		end
+	end
+
+	local okUgs, ugs = pcall(function()
+		return UserSettings():GetService("UserGameSettings")
+	end)
+	if okUgs and ugs then
+		for _, k in ipairs({
+			"ControlMode", "RotationType", "ComputerCameraMovementMode",
+			"MouseSensitivity", "SavedQualityLevel", "VREnabled", "VignetteEnabled",
+		}) do
+			local okP, v = pcall(function()
+				return (ugs :: any)[k]
+			end)
+			if okP then
+				out.userGameSettings[k] = serializeValue(v)
+			end
+		end
+	end
+
+	return out
+end
+
+function Handlers.visualization_modes(args)
+	local vms = game:GetService("VisualizationModeService")
+	local action = tostring(args.action or "list")
+
+	if action == "set" then
+		local catNeedle = if args.category then string.lower(tostring(args.category)) else nil
+		local modeNeedle = if args.mode then string.lower(tostring(args.mode)) else nil
+		local enabledVal = args.enabled == true
+		local updated = {}
+		for _, cat in ipairs(vms:GetChildren()) do
+			local catMatch = (not catNeedle) or (string.lower(cat.Name) == catNeedle)
+			if catMatch then
+				if not modeNeedle then
+					local okCat = pcall(function()
+						(cat :: any).Enabled = enabledVal
+					end)
+					if okCat then
+						table.insert(updated, cat.Name)
+					end
+				else
+					for _, m in ipairs(cat:GetChildren()) do
+						if string.lower(m.Name) == modeNeedle then
+							local okM = pcall(function()
+								(m :: any).Enabled = enabledVal
+							end)
+							if okM then
+								table.insert(updated, cat.Name .. "." .. m.Name)
+							end
+						end
+					end
+				end
+			end
+		end
+		return { ok = true, enabled = enabledVal, updated = updated }
+	end
+
+	local categories = {}
+	for _, cat in ipairs(vms:GetChildren()) do
+		local okCatEn, catEn = pcall(function()
+			return (cat :: any).Enabled
+		end)
+		local modes = {}
+		for _, m in ipairs(cat:GetChildren()) do
+			local okMEn, mEn = pcall(function()
+				return (m :: any).Enabled
+			end)
+			table.insert(modes, {
+				name = m.Name,
+				className = m.ClassName,
+				enabled = if okMEn then mEn else nil,
+			})
+		end
+		table.insert(categories, {
+			name = cat.Name,
+			className = cat.ClassName,
+			enabled = if okCatEn then catEn else nil,
+			modes = modes,
+		})
+	end
+	return { categoryCount = #categories, categories = categories }
+end
+
+function Handlers.deep_inspect(args)
+	if args.showRoSightWidget ~= nil and telemetryWidget then
+		telemetryWidget.Enabled = (args.showRoSightWidget == true)
+	end
+
+	local services = {}
+	for _, c in ipairs(game:GetChildren()) do
+		table.insert(services, {
+			name = c.Name,
+			className = c.ClassName,
+			childCount = #c:GetChildren(),
+		})
+	end
+
+	local coreGuiChildren = {}
+	pcall(function()
+		for _, c in ipairs(game:GetService("CoreGui"):GetChildren()) do
+			table.insert(coreGuiChildren, { name = c.Name, className = c.ClassName })
+		end
+	end)
+
+	local pluginGuiChildren = {}
+	pcall(function()
+		for _, c in ipairs(game:GetService("PluginGuiService"):GetChildren()) do
+			table.insert(pluginGuiChildren, { name = c.Name, className = c.ClassName })
+		end
+	end)
+
+	local reflInfo: any = { available = false, classCount = 0 }
+	pcall(function()
+		local refl = game:GetService("ReflectionService")
+		if refl then
+			reflInfo.available = true
+			local classes = (refl :: any):GetClasses()
+			if type(classes) == "table" then
+				reflInfo.classCount = #classes
+			end
+			if args.className then
+				local props = (refl :: any):GetPropertiesOfClass(tostring(args.className))
+				if type(props) == "table" then
+					local pNames = {}
+					for _, p in ipairs(props) do
+						table.insert(pNames, p.Name)
+					end
+					reflInfo.inspectedClass = tostring(args.className)
+					reflInfo.properties = pNames
+				end
+			end
+		end
+	end)
+
+	local stats = game:GetService("Stats")
+	local soundSvc = game:GetService("SoundService")
+	local physSvc = game:GetService("PhysicsService")
+	local cGroups = {}
+	pcall(function()
+		cGroups = physSvc:GetRegisteredCollisionGroups()
+	end)
+
+	return {
+		serviceCount = #services,
+		services = services,
+		reflection = reflInfo,
+		coreGuiCount = #coreGuiChildren,
+		coreGuiChildren = coreGuiChildren,
+		pluginGuiChildren = pluginGuiChildren,
+		stats = {
+			totalMemoryMb = math.floor(stats:GetTotalMemoryUsageMb() * 100) / 100,
+			instanceCount = stats.InstanceCount,
+			primitivesCount = stats.PrimitivesCount,
+			movingPrimitivesCount = stats.MovingPrimitivesCount,
+			heartbeatTimeMs = math.floor(stats.HeartbeatTimeMs * 1000) / 1000,
+			physicsStepTimeMs = math.floor(stats.PhysicsStepTimeMs * 1000) / 1000,
+		},
+		environment = {
+			workspace = {
+				Gravity = workspace.Gravity,
+				GlobalWind = serializeValue(workspace.GlobalWind),
+				AirDensity = workspace.AirDensity,
+				FallenPartsDestroyHeight = workspace.FallenPartsDestroyHeight,
+				StreamingEnabled = workspace.StreamingEnabled,
+			},
+			lighting = {
+				ClockTime = Lighting.ClockTime,
+				Brightness = Lighting.Brightness,
+				GlobalShadows = Lighting.GlobalShadows,
+			},
+			soundService = {
+				AmbientReverb = tostring(soundSvc.AmbientReverb),
+				DopplerScale = soundSvc.DopplerScale,
+				DistanceFactor = soundSvc.DistanceFactor,
+				RolloffScale = soundSvc.RolloffScale,
+			},
+			collisionGroups = cGroups,
+		},
+		roSightWidgetVisible = if telemetryWidget then telemetryWidget.Enabled else nil,
+	}
+end
+
+function Handlers.physics_collision_groups(args)
+	local ps = game:GetService("PhysicsService")
+	local action = tostring(args.action or "list")
+
+	if action == "register" then
+		local name = tostring(args.groupName or "")
+		if name == "" then error("groupName is required") end
+		ps:RegisterCollisionGroup(name)
+		return { ok = true, action = "register", groupName = name, groups = ps:GetRegisteredCollisionGroups() }
+	elseif action == "unregister" then
+		local name = tostring(args.groupName or "")
+		if name == "" then error("groupName is required") end
+		ps:UnregisterCollisionGroup(name)
+		return { ok = true, action = "unregister", groupName = name, groups = ps:GetRegisteredCollisionGroups() }
+	elseif action == "set_collidable" then
+		local gA = tostring(args.groupName or "")
+		local gB = tostring(args.otherGroupName or "Default")
+		local col = args.collidable == true
+		ps:CollisionGroupSetCollidable(gA, gB, col)
+		return { ok = true, action = "set_collidable", groupA = gA, groupB = gB, collidable = col }
+	elseif action == "assign_part" then
+		return withUndoRecording("RoSightAssignCollisionGroup", "Assign CollisionGroup", function()
+			local inst = resolvePath(args.partPath)
+			if not inst then error("partPath not found") end
+			local groupName = tostring(args.groupName or "Default")
+			local updated = 0
+			if inst:IsA("BasePart") then
+				inst.CollisionGroup = groupName
+				updated += 1
+			end
+			for _, d in ipairs(inst:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.CollisionGroup = groupName
+					updated += 1
+				end
+			end
+			return { ok = true, action = "assign_part", groupName = groupName, updatedParts = updated }
+		end)
+	end
+
+	return { groups = ps:GetRegisteredCollisionGroups() }
+end
+
+function Handlers.dismiss_overlays(args)
+	local CoreGui = game:GetService("CoreGui")
+	local okVim, vim = pcall(function()
+		return game:GetService("VirtualInputManager")
+	end)
+	local targets = { "dismiss", "ignore", "close", "not now", "skip", "got it" }
+	if type(args.preferredButtons) == "table" and #args.preferredButtons > 0 then
+		targets = {}
+		for _, b in ipairs(args.preferredButtons) do
+			table.insert(targets, string.lower(tostring(b)))
+		end
+	end
+
+	local protectedRoots = {
+		RobloxGui = true,
+		ViewSelectorScreenGui = true,
+		ImageLoader = true,
+	}
+
+	local dismissed = {}
+	for _, gui in ipairs(CoreGui:GetChildren()) do
+		if gui:IsA("ScreenGui") and gui.Enabled and not protectedRoots[gui.Name] then
+			local clickedButton = false
+			for _, desc in ipairs(gui:GetDescendants()) do
+				local okTxt, txt = pcall(function()
+					return (desc :: any).Text
+				end)
+				if okTxt and type(txt) == "string" and #txt > 0 then
+					local low = string.lower(txt)
+					for _, needle in ipairs(targets) do
+						if low == needle then
+							local btn: Instance? = if desc:IsA("GuiButton") then desc else desc.Parent
+							if btn and btn:IsA("GuiObject") and btn.Visible then
+								local cx = btn.AbsolutePosition.X + btn.AbsoluteSize.X * 0.5
+								local cy = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y * 0.5
+								if okVim and vim then
+									pcall(function()
+										vim:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+										task.wait(0.05)
+										vim:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+									end)
+								end
+								clickedButton = true
+								table.insert(dismissed, {
+									gui = gui.Name,
+									buttonText = txt,
+									clickedAt = { x = math.floor(cx), y = math.floor(cy) },
+								})
+								break
+							end
+						end
+					end
+				end
+			end
+			if clickedButton or string.find(string.lower(gui.Name), "notif", 1, true) then
+				gui.Enabled = false
+				if not clickedButton then
+					table.insert(dismissed, { gui = gui.Name, action = "disabled_screen_gui" })
+				end
+			end
+		end
+	end
+
+	return {
+		ok = true,
+		dismissedCount = #dismissed,
+		dismissed = dismissed,
+	}
+end
+
+local ICON_MATRICES = {
+	crown = {
+		"Y...Y...Y",
+		"Y..YYY..Y",
+		"YY.YGY.YY",
+		"YYYYGYYYY",
+		"YYYYYYYYY",
+		".BBBBBBB.",
+	},
+	star = {
+		"....Y....",
+		"...YYY...",
+		"YYYYYYYYY",
+		".YYYYYYY.",
+		"..YYYYY..",
+		".YYY.YYY.",
+		"YY.....YY",
+	},
+	heart = {
+		".RR...RR.",
+		"RRRR.RRRR",
+		"RRRRWRRRR",
+		"RRRRRRRRR",
+		".RRRRRRR.",
+		"..RRRRR..",
+		"...RRR...",
+		"....R....",
+	},
+	sword = {
+		"......CC.",
+		".....CCC.",
+		"....CCC..",
+		"...CCC...",
+		".GGCC....",
+		"..BG.....",
+		".BB.G....",
+		"WW.......",
+	},
+	shield = {
+		".BBBBBBB.",
+		"BBCCCCCBB",
+		"BBCWWWCBB",
+		"BBCWWWCBB",
+		".BCWWWCb.",
+		"..BCCCB..",
+		"...BBB...",
+	},
+	coin = {
+		"..YYYYY..",
+		".YYGGGYY.",
+		"YYGGWGGYY",
+		"YYGGWGGYY",
+		"YYGGWGGYY",
+		".YYGGGYY.",
+		"..YYYYY..",
+	},
+	gem = {
+		"..CCCCC..",
+		".CCWWWCC.",
+		"CCWWCWWCC",
+		"CCCCCCCCC",
+		".CCCCCCC.",
+		"..CCCCC..",
+		"...CCC...",
+	},
+	bolt = {
+		"....YYYY.",
+		"...YYYY..",
+		"..YYYY...",
+		".YYYYYYY.",
+		"...YYYY..",
+		"..YYYY...",
+		".YYY.....",
+	},
+	trophy = {
+		"YYYYYYYYY",
+		"Y.YYYYY.Y",
+		".YYYYYYY.",
+		"..YYYYY..",
+		"....Y....",
+		"...YYY...",
+		"..GGGGG..",
+	},
+	key = {
+		".YYYYY...",
+		"YY...YY..",
+		"YY...YY..",
+		".YYYYY...",
+		"...Y.....",
+		"...YYY...",
+		"...Y.....",
+		"...YYY...",
+	},
+	skull = {
+		"..WWWWW..",
+		".WWWWWWW.",
+		"WW.WWW.WW",
+		"WWWWWWWWW",
+		".WW.W.WW.",
+		"..WWWWW..",
+	},
+	arrow = {
+		"....G....",
+		"...GGG...",
+		"..GGGGG..",
+		".GGGGGGG.",
+		"...GGG...",
+		"...GGG...",
+		"...GGG...",
+	},
+}
+
+local ICON_CHAR_COLORS = {
+	Y = Color3.fromRGB(255, 208, 56),
+	G = Color3.fromRGB(48, 224, 140),
+	B = Color3.fromRGB(56, 152, 255),
+	b = Color3.fromRGB(36, 108, 210),
+	R = Color3.fromRGB(245, 72, 92),
+	W = Color3.fromRGB(242, 248, 255),
+	C = Color3.fromRGB(64, 232, 255),
+}
+
+function Handlers.inject_icon_block(args)
+	local preset = string.lower(tostring(args.preset or "crown"))
+	local matrix = args.matrix
+	if type(matrix) ~= "table" or #matrix == 0 then
+		matrix = ICON_MATRICES[preset] or ICON_MATRICES.crown
+	end
+
+	local parentInst = resolvePath(args.parent or "game.Workspace") or workspace
+	local modelName = tostring(args.name or ("RoSightIcon_" .. preset))
+	local voxelSize = tonumber(args.voxelSize) or 0.9
+	local basePos = parseVector3(args.position) or Vector3.new(0, 6, 0)
+	local primaryOverride = args.color and parseColor3(args.color) or nil
+	local secondaryOverride = args.secondaryColor and parseColor3(args.secondaryColor) or nil
+	local animateSpin = args.animateSpin ~= false
+	local addPedestal = args.pedestal ~= false
+	local labelText = args.label ~= nil and tostring(args.label) or string.upper(preset)
+
+	local existing = parentInst:FindFirstChild(modelName)
+	if existing and args.replace ~= false then
+		existing:Destroy()
+	end
+
+	local voxelCount = 0
+	local createdModel = nil
+
+	withUndoRecording("RoSightInjectIconBlock", "RoSight Inject Icon Block", function()
+		local model = Instance.new("Model")
+		model.Name = modelName
+		model.Parent = parentInst
+		createdModel = model
+
+		local rows = #matrix
+		local cols = 1
+		for _, rowStr in ipairs(matrix) do
+			cols = math.max(cols, #tostring(rowStr))
+		end
+
+		local centerPart = Instance.new("Part")
+		centerPart.Name = "CorePivot"
+		centerPart.Size = Vector3.new(voxelSize, voxelSize, voxelSize)
+		centerPart.Transparency = 1
+		centerPart.CanCollide = false
+		centerPart.Anchored = true
+		centerPart.CFrame = CFrame.new(basePos + Vector3.new(0, (rows * voxelSize) * 0.5 + 1.2, 0))
+		centerPart.Parent = model
+		model.PrimaryPart = centerPart
+
+		local halfX = (cols + 1) * 0.5
+		local halfY = (rows + 1) * 0.5
+
+		for r = 1, rows do
+			local rowStr = tostring(matrix[r])
+			for c = 1, #rowStr do
+				local ch = string.sub(rowStr, c, c)
+				if ch ~= "." and ch ~= " " and ch ~= "_" then
+					voxelCount += 1
+					local voxel = Instance.new("Part")
+					voxel.Name = string.format("Voxel_%d_%d", r, c)
+					voxel.Size = Vector3.new(voxelSize * 0.96, voxelSize * 0.96, voxelSize * 1.15)
+					voxel.Anchored = true
+					voxel.CanCollide = false
+					voxel.TopSurface = Enum.SurfaceType.Smooth
+					voxel.BottomSurface = Enum.SurfaceType.Smooth
+
+					local useCol = ICON_CHAR_COLORS[ch] or Color3.fromRGB(255, 208, 56)
+					if primaryOverride and (ch == "Y" or ch == "R" or ch == "B" or ch == "C" or ch == "G") then
+						useCol = primaryOverride
+					elseif secondaryOverride and ch == "W" then
+						useCol = secondaryOverride
+					end
+					voxel.Color = useCol
+					voxel.Material = (ch == "W" or ch == "C" or ch == "G") and Enum.Material.Neon or Enum.Material.SmoothPlastic
+
+					local ox = (c - halfX) * voxelSize
+					local oy = (halfY - r) * voxelSize
+					voxel.CFrame = centerPart.CFrame * CFrame.new(ox, oy, 0)
+					voxel.Parent = model
+				end
+			end
+		end
+
+		local glow = Instance.new("PointLight")
+		glow.Name = "IconGlow"
+		glow.Color = primaryOverride or Color3.fromRGB(255, 214, 92)
+		glow.Brightness = 2.2
+		glow.Range = math.max(12, cols * voxelSize * 2)
+		glow.Parent = centerPart
+
+		if addPedestal then
+			local pedestal = Instance.new("Part")
+			pedestal.Name = "BasePedestal"
+			pedestal.Shape = Enum.PartType.Cylinder
+			pedestal.Size = Vector3.new(1.2, cols * voxelSize + 2.4, cols * voxelSize + 2.4)
+			pedestal.Anchored = true
+			pedestal.Material = Enum.Material.Slate
+			pedestal.Color = Color3.fromRGB(28, 34, 46)
+			pedestal.CFrame = CFrame.new(basePos + Vector3.new(0, 0.6, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			pedestal.Parent = model
+		end
+
+		if labelText ~= "" then
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "IconTag"
+			bb.Size = UDim2.new(0, 140, 0, 34)
+			bb.StudsOffset = Vector3.new(0, (rows * voxelSize) * 0.5 + 2.2, 0)
+			bb.AlwaysOnTop = true
+			bb.Parent = centerPart
+
+			local tl = Instance.new("TextLabel")
+			tl.Name = "Title"
+			tl.Size = UDim2.new(1, 0, 1, 0)
+			tl.BackgroundColor3 = Color3.fromRGB(15, 21, 31)
+			tl.BackgroundTransparency = 0.2
+			tl.TextColor3 = Color3.fromRGB(240, 246, 252)
+			tl.Font = Enum.Font.GothamBold
+			tl.TextScaled = true
+			tl.Text = labelText
+			tl.Parent = bb
+
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 6)
+			corner.Parent = tl
+		end
+
+		model:SetAttribute("RoSightPreset", preset)
+		model:SetAttribute("RoSightVoxelCount", voxelCount)
+		CollectionService:AddTag(model, "RoSightIconBlock")
+
+		if animateSpin then
+			local spinScript = Instance.new("Script")
+			spinScript.Name = "IconSpinController"
+			spinScript.Source = [[
+local RunService = game:GetService("RunService")
+local model = script.Parent
+local pivot = model:WaitForChild("CorePivot")
+local baseCf = pivot.CFrame
+local elapsed = 0
+
+RunService.Heartbeat:Connect(function(dt)
+	elapsed += dt
+	local targetCf = baseCf * CFrame.new(0, math.sin(elapsed * 2.4) * 0.55, 0) * CFrame.Angles(0, elapsed * 1.4, 0)
+	local delta = targetCf * pivot.CFrame:Inverse()
+	for _, obj in ipairs(model:GetChildren()) do
+		if obj:IsA("BasePart") and obj.Name ~= "BasePedestal" then
+			obj.CFrame = delta * obj.CFrame
+		end
+	end
+end)
+]]
+			spinScript.Parent = model
+		end
+	end)
+
+	return {
+		ok = true,
+		path = getInstancePath(createdModel),
+		preset = preset,
+		voxelCount = voxelCount,
+		animateSpin = animateSpin,
+	}
+end
+
+local ANIMATION_PRESETS = {
+	hero_victory = {
+		priority = Enum.AnimationPriority.Action,
+		loop = true,
+		keyframes = {
+			{ time = 0.0, rootY = 0, rArm = { 10, 0, 15 }, lArm = { 10, 0, -15 }, torso = { 0, 0, 0 } },
+			{ time = 0.35, rootY = 1.6, rArm = { 165, 0, 18 }, lArm = { 165, 0, -18 }, torso = { -8, 15, 0 } },
+			{ time = 0.7, rootY = 0.8, rArm = { 150, 10, 25 }, lArm = { 150, -10, -25 }, torso = { -4, -15, 0 } },
+			{ time = 1.1, rootY = 0, rArm = { 10, 0, 15 }, lArm = { 10, 0, -15 }, torso = { 0, 0, 0 } },
+		},
+	},
+	collect_burst = {
+		priority = Enum.AnimationPriority.Action2,
+		loop = false,
+		keyframes = {
+			{ time = 0.0, rootY = 0, rArm = { 30, 0, 20 }, lArm = { 30, 0, -20 }, torso = { 5, 0, 0 } },
+			{ time = 0.2, rootY = 2.0, rArm = { 175, 0, 10 }, lArm = { 175, 0, -10 }, torso = { -12, 180, 0 } },
+			{ time = 0.5, rootY = 0, rArm = { 0, 0, 5 }, lArm = { 0, 0, -5 }, torso = { 0, 360, 0 } },
+		},
+	},
+	walk_cycle = {
+		priority = Enum.AnimationPriority.Movement,
+		loop = true,
+		keyframes = {
+			{ time = 0.0, rootY = 0, rArm = { 35, 0, 0 }, lArm = { -35, 0, 0 }, torso = { 4, 8, 0 } },
+			{ time = 0.3, rootY = 0.25, rArm = { -35, 0, 0 }, lArm = { 35, 0, 0 }, torso = { 4, -8, 0 } },
+			{ time = 0.6, rootY = 0, rArm = { 35, 0, 0 }, lArm = { -35, 0, 0 }, torso = { 4, 8, 0 } },
+		},
+	},
+	sword_slash = {
+		priority = Enum.AnimationPriority.Action3,
+		loop = false,
+		keyframes = {
+			{ time = 0.0, rootY = 0, rArm = { 140, -35, 25 }, lArm = { 35, 10, -20 }, torso = { 0, -30, 0 } },
+			{ time = 0.18, rootY = 0.2, rArm = { 25, 65, -20 }, lArm = { -20, -15, -35 }, torso = { 14, 45, 0 } },
+			{ time = 0.45, rootY = 0, rArm = { 0, 0, 10 }, lArm = { 0, 0, -10 }, torso = { 0, 0, 0 } },
+		},
+	},
+}
+
+local function makePose(name, degX, degY, degZ, posVec)
+	local pose = Instance.new("Pose")
+	pose.Name = name
+	pose.Weight = 1
+	pose.CFrame = CFrame.new(posVec or Vector3.new(0, 0, 0))
+		* CFrame.Angles(math.rad(degX or 0), math.rad(degY or 0), math.rad(degZ or 0))
+	return pose
+end
+
+function Handlers.inject_animation(args)
+	local mode = string.lower(tostring(args.mode or "keyframe_sequence"))
+	local presetName = string.lower(tostring(args.preset or "hero_victory"))
+	local animName = tostring(args.name or ("RoSightAnim_" .. presetName))
+
+	if mode == "tween_loop" or mode == "cframe_procedural" then
+		local target = resolvePath(args.target or "")
+		if not target then
+			error("inject_animation procedural mode requires valid target path")
+		end
+		local scriptName = animName
+		local existing = target:FindFirstChild(scriptName)
+		if existing then
+			existing:Destroy()
+		end
+		local src
+		if mode == "tween_loop" then
+			src = [[
+local TweenService = game:GetService("TweenService")
+local part = script.Parent
+if not part:IsA("BasePart") then return end
+local startPos = part.Position
+local info = TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+local tween = TweenService:Create(part, info, { Position = startPos + Vector3.new(0, 3, 0) })
+tween:Play()
+]]
+		else
+			src = [[
+local RunService = game:GetService("RunService")
+local part = script.Parent
+if not part:IsA("BasePart") then return end
+local baseCf = part.CFrame
+local t = 0
+RunService.Heartbeat:Connect(function(dt)
+	t += dt
+	part.CFrame = baseCf * CFrame.new(0, math.sin(t * 2.5) * 0.8, 0) * CFrame.Angles(0, t * 1.8, 0)
+end)
+]]
+		end
+		local scr = Instance.new("Script")
+		withUndoRecording("RoSightInjectProceduralAnim", "RoSight Inject Procedural Animation", function()
+			scr.Name = scriptName
+			scr.Source = src
+			scr.Parent = target
+		end)
+		return {
+			ok = true,
+			mode = mode,
+			path = getInstancePath(scr),
+			target = getInstancePath(target),
+		}
+	end
+
+	local animFolder = resolvePath(args.parent or "game.ReplicatedStorage.RoSightAnimations")
+	if not animFolder then
+		local rs = game:GetService("ReplicatedStorage")
+		animFolder = rs:FindFirstChild("RoSightAnimations")
+		if not animFolder then
+			animFolder = Instance.new("Folder")
+			animFolder.Name = "RoSightAnimations"
+			animFolder.Parent = rs
+		end
+	end
+
+	local existing = animFolder:FindFirstChild(animName)
+	if existing and args.replace ~= false then
+		existing:Destroy()
+	end
+
+	local spec = ANIMATION_PRESETS[presetName] or ANIMATION_PRESETS.hero_victory
+	local frames = (type(args.keyframes) == "table" and #args.keyframes > 0) and args.keyframes or spec.keyframes
+	local seq = nil
+	local keyframeCount = 0
+
+	withUndoRecording("RoSightInjectKeyframeAnim", "RoSight Inject KeyframeSequence", function()
+		seq = Instance.new("KeyframeSequence")
+		seq.Name = animName
+		seq.Loop = args.loop ~= nil and (args.loop == true) or spec.loop
+		seq.Priority = spec.priority
+		seq:SetAttribute("RoSightPreset", presetName)
+
+		for idx, kfSpec in ipairs(frames) do
+			keyframeCount += 1
+			local kf = Instance.new("Keyframe")
+			kf.Name = tostring(kfSpec.name or ("Keyframe_" .. tostring(idx)))
+			kf.Time = tonumber(kfSpec.time) or ((idx - 1) * 0.35)
+
+			local hrp = makePose("HumanoidRootPart", 0, 0, 0, Vector3.new(0, tonumber(kfSpec.rootY) or 0, 0))
+			local torsoAngles = kfSpec.torso or { 0, 0, 0 }
+			local torso = makePose("UpperTorso", torsoAngles[1], torsoAngles[2], torsoAngles[3])
+			local rArmAngles = kfSpec.rArm or { 0, 0, 0 }
+			local lArmAngles = kfSpec.lArm or { 0, 0, 0 }
+			local rArm = makePose("RightUpperArm", rArmAngles[1], rArmAngles[2], rArmAngles[3])
+			local lArm = makePose("LeftUpperArm", lArmAngles[1], lArmAngles[2], lArmAngles[3])
+
+			rArm.Parent = torso
+			lArm.Parent = torso
+			torso.Parent = hrp
+			hrp.Parent = kf
+			kf.Parent = seq
+		end
+
+		seq.Parent = animFolder
+	end)
+
+	return {
+		ok = true,
+		mode = "keyframe_sequence",
+		preset = presetName,
+		path = getInstancePath(seq),
+		keyframeCount = keyframeCount,
+		loop = seq.Loop,
+	}
+end
+
+function Handlers.inject_game_system(args)
+	local blueprint = string.lower(tostring(args.blueprint or "coin_arena"))
+	local systemName = tostring(args.name or "RoSightCoinArena")
+	local origin = parseVector3(args.position) or Vector3.new(48, 2, 0)
+	local targetScore = math.max(1, tonumber(args.targetScore) or 50)
+
+	local existingArena = workspace:FindFirstChild(systemName)
+	if existingArena and args.replace ~= false then
+		existingArena:Destroy()
+	end
+
+	local arenaModel = nil
+	local spawnedIcons = {}
+
+	withUndoRecording("RoSightInjectGameSystem", "RoSight Inject Complete Game System", function()
+		arenaModel = Instance.new("Model")
+		arenaModel.Name = systemName
+		arenaModel:SetAttribute("RoSightBlueprint", blueprint)
+		arenaModel:SetAttribute("TargetScore", targetScore)
+		arenaModel.Parent = workspace
+
+		local floor = Instance.new("Part")
+		floor.Name = "ArenaPlatform"
+		floor.Size = Vector3.new(44, 2, 44)
+		floor.Anchored = true
+		floor.Material = Enum.Material.Slate
+		floor.Color = Color3.fromRGB(22, 28, 40)
+		floor.CFrame = CFrame.new(origin)
+		floor.Parent = arenaModel
+		arenaModel.PrimaryPart = floor
+
+		local trimColors = {
+			Vector3.new(-20, 4, -20),
+			Vector3.new(20, 4, -20),
+			Vector3.new(-20, 4, 20),
+			Vector3.new(20, 4, 20),
+		}
+		for i, offset in ipairs(trimColors) do
+			local pylon = Instance.new("Part")
+			pylon.Name = "ArenaBeacon_" .. tostring(i)
+			pylon.Size = Vector3.new(2, 8, 2)
+			pylon.Anchored = true
+			pylon.Material = Enum.Material.Neon
+			pylon.Color = Color3.fromRGB(0, 212, 255)
+			pylon.CFrame = CFrame.new(origin + offset)
+			pylon.Parent = arenaModel
+		end
+
+		local rs = game:GetService("ReplicatedStorage")
+		local eventsFolder = rs:FindFirstChild("RoSightEvents")
+		if not eventsFolder then
+			eventsFolder = Instance.new("Folder")
+			eventsFolder.Name = "RoSightEvents"
+			eventsFolder.Parent = rs
+		end
+		local scoreEvent = eventsFolder:FindFirstChild("ScoreUpdated")
+		if not scoreEvent then
+			scoreEvent = Instance.new("RemoteEvent")
+			scoreEvent.Name = "ScoreUpdated"
+			scoreEvent.Parent = eventsFolder
+		end
+		local ruleEvent = eventsFolder:FindFirstChild("RuleEvent")
+		if not ruleEvent then
+			ruleEvent = Instance.new("RemoteEvent")
+			ruleEvent.Name = "RuleEvent"
+			ruleEvent.Parent = eventsFolder
+		end
+
+		local sss = game:GetService("ServerScriptService")
+		local rulesName = systemName .. "_RulesEngine"
+		local oldRules = sss:FindFirstChild(rulesName)
+		if oldRules then
+			oldRules:Destroy()
+		end
+		local rulesScript = Instance.new("Script")
+		rulesScript.Name = rulesName
+		rulesScript.Source = string.format([[
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+
+local TARGET_SCORE = %d
+local eventsFolder = ReplicatedStorage:WaitForChild("RoSightEvents")
+local scoreEvent = eventsFolder:WaitForChild("ScoreUpdated")
+local ruleEvent = eventsFolder:WaitForChild("RuleEvent")
+local cooldowns = {}
+
+local function setupPlayer(player)
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+
+	local score = Instance.new("IntValue")
+	score.Name = "Score"
+	score.Value = 0
+	score.Parent = leaderstats
+
+	local wins = Instance.new("IntValue")
+	wins.Name = "Wins"
+	wins.Value = 0
+	wins.Parent = leaderstats
+end
+
+Players.PlayerAdded:Connect(setupPlayer)
+for _, p in ipairs(Players:GetPlayers()) do
+	if not p:FindFirstChild("leaderstats") then
+		setupPlayer(p)
+	end
+end
+
+local function bindIconModel(model)
+	local pivot = model:FindFirstChild("CorePivot")
+	if not pivot or not pivot:IsA("BasePart") then
+		return
+	end
+	pivot.Touched:Connect(function(hit)
+		local character = hit and hit.Parent
+		local player = character and Players:GetPlayerFromCharacter(character)
+		if not player then return end
+		local now = os.clock()
+		local key = player.UserId .. ":" .. model.Name
+		if cooldowns[key] and (now - cooldowns[key]) < 1.2 then return end
+		cooldowns[key] = now
+
+		local stats = player:FindFirstChild("leaderstats")
+		local scoreVal = stats and stats:FindFirstChild("Score")
+		local winsVal = stats and stats:FindFirstChild("Wins")
+		if not scoreVal then return end
+
+		local points = model:GetAttribute("PointValue") or 10
+		scoreVal.Value += points
+		scoreEvent:FireClient(player, scoreVal.Value, TARGET_SCORE, model.Name)
+
+		if scoreVal.Value >= TARGET_SCORE and winsVal then
+			winsVal.Value += 1
+			scoreVal.Value = 0
+			ruleEvent:FireAllClients(player.Name .. " reached " .. tostring(TARGET_SCORE) .. " points!")
+		end
+	end)
+end
+
+for _, tagged in ipairs(CollectionService:GetTagged("RoSightIconBlock")) do
+	bindIconModel(tagged)
+end
+CollectionService:GetInstanceAddedSignal("RoSightIconBlock"):Connect(bindIconModel)
+]], targetScore)
+		rulesScript.Parent = sss
+
+		local sg = game:GetService("StarterGui")
+		local hudName = systemName .. "_HUD"
+		local oldHud = sg:FindFirstChild(hudName)
+		if oldHud then
+			oldHud:Destroy()
+		end
+		local gui = Instance.new("ScreenGui")
+		gui.Name = hudName
+		gui.ResetOnSpawn = false
+		gui.Parent = sg
+
+		local card = Instance.new("Frame")
+		card.Name = "ArenaScoreCard"
+		card.Size = UDim2.new(0, 260, 0, 74)
+		card.Position = UDim2.new(0, 20, 0, 20)
+		card.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+		card.BackgroundTransparency = 0.12
+		card.Parent = gui
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = card
+
+		local title = Instance.new("TextLabel")
+		title.Name = "TitleLabel"
+		title.Size = UDim2.new(1, -20, 0, 24)
+		title.Position = UDim2.new(0, 10, 0, 8)
+		title.BackgroundTransparency = 1
+		title.TextXAlignment = Enum.TextXAlignment.Left
+		title.Font = Enum.Font.GothamBold
+		title.TextSize = 14
+		title.TextColor3 = Color3.fromRGB(130, 214, 255)
+		title.Text = "ROSIGHT ARENA RULES"
+		title.Parent = card
+
+		local scoreLbl = Instance.new("TextLabel")
+		scoreLbl.Name = "ScoreLabel"
+		scoreLbl.Size = UDim2.new(1, -20, 0, 28)
+		scoreLbl.Position = UDim2.new(0, 10, 0, 36)
+		scoreLbl.BackgroundTransparency = 1
+		scoreLbl.TextXAlignment = Enum.TextXAlignment.Left
+		scoreLbl.Font = Enum.Font.Code
+		scoreLbl.TextSize = 18
+		scoreLbl.TextColor3 = Color3.fromRGB(245, 250, 255)
+		scoreLbl.Text = string.format("Score: 0 / %d", targetScore)
+		scoreLbl.Parent = card
+
+		local sp = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+		local clientName = systemName .. "_ClientHUD"
+		local oldClient = sp:FindFirstChild(clientName)
+		if oldClient then
+			oldClient:Destroy()
+		end
+		local clientScript = Instance.new("LocalScript")
+		clientScript.Name = clientName
+		clientScript.Source = string.format([[
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local hud = playerGui:WaitForChild("%s")
+local scoreLabel = hud:WaitForChild("ArenaScoreCard"):WaitForChild("ScoreLabel")
+
+local eventsFolder = ReplicatedStorage:WaitForChild("RoSightEvents")
+eventsFolder:WaitForChild("ScoreUpdated").OnClientEvent:Connect(function(score, goal, sourceName)
+	scoreLabel.Text = string.format("Score: %%d / %%d (+%%s)", score, goal, tostring(sourceName))
+end)
+eventsFolder:WaitForChild("RuleEvent").OnClientEvent:Connect(function(msg)
+	scoreLabel.Text = tostring(msg)
+end)
+]], hudName)
+		clientScript.Parent = sp
+	end)
+
+	local arenaPath = getInstancePath(arenaModel)
+	local placements = {
+		{ preset = "crown", name = "GoalCrownBlock", pos = origin + Vector3.new(0, 1, 0), pts = 25, label = "CROWN +25" },
+		{ preset = "star", name = "StarCollectBlock", pos = origin + Vector3.new(-13, 1, -13), pts = 10, label = "STAR +10" },
+		{ preset = "bolt", name = "SpeedBoltBlock", pos = origin + Vector3.new(13, 1, -13), pts = 15, label = "BOOST +15" },
+		{ preset = "shield", name = "CheckpointShieldBlock", pos = origin + Vector3.new(0, 1, 14), pts = 10, label = "SHIELD +10" },
+	}
+	for _, spec in ipairs(placements) do
+		local iconRes = Handlers.inject_icon_block({
+			preset = spec.preset,
+			name = spec.name,
+			parent = arenaPath,
+			position = { spec.pos.X, spec.pos.Y, spec.pos.Z },
+			voxelSize = 0.72,
+			animateSpin = true,
+			label = spec.label,
+		})
+		local iconInst = resolvePath(iconRes.path)
+		if iconInst then
+			iconInst:SetAttribute("PointValue", spec.pts)
+		end
+		table.insert(spawnedIcons, iconRes.path)
+	end
+
+	local animRes = Handlers.inject_animation({
+		mode = "keyframe_sequence",
+		preset = "hero_victory",
+		name = "HeroVictoryAnim",
+	})
+
+	return {
+		ok = true,
+		blueprint = blueprint,
+		arenaPath = arenaPath,
+		iconBlocks = spawnedIcons,
+		animationPath = animRes.path,
+		rulesScriptPath = "game.ServerScriptService." .. systemName .. "_RulesEngine",
+		hudPath = "game.StarterGui." .. systemName .. "_HUD",
+		clientScriptPath = "game.StarterPlayer.StarterPlayerScripts." .. systemName .. "_ClientHUD",
+		targetScore = targetScore,
+	}
+end
+
 -- ================= HTTP BRIDGE CLIENT & UI WIDGET =================
 local function httpJson(method: string, route: string, bodyObj: any?): (boolean, any)
 	local reqOpts: any = {
@@ -1972,6 +3151,7 @@ if RunService:IsEdit() then
 	)
 	local widget = plugin:CreateDockWidgetPluginGui("RoSightTelemetryWidget", widgetInfo)
 	widget.Title = "RoSight MCP Bridge"
+	telemetryWidget = widget
 
 	local rootFrame = Instance.new("Frame")
 	rootFrame.Size = UDim2.fromScale(1, 1)

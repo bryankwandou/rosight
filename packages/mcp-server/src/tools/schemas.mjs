@@ -34,6 +34,7 @@ export const TOOL_DEFINITIONS = [
     schema: z.object({
       region: z.enum(['full', 'viewport_area', 'explorer_area', 'output_area']).optional().default('full'),
       maxWidth: z.number().int().min(320).max(3840).optional().default(1440),
+      includePopups: z.boolean().optional().default(false).describe('Capture desktop region including floating Qt modal popups'),
       saveToPath: z.string().optional().describe('Optional local file path to save the PNG'),
     }),
   },
@@ -667,6 +668,149 @@ export const TOOL_DEFINITIONS = [
       name: z.string().optional(),
       title: z.string().optional(),
       accentColor: ColorSchema.optional(),
+    }),
+  },
+
+  // ================= DEEP STUDIO SETTINGS, INTERNALS & PHYSICS (4) =================
+  {
+    name: 'studio_settings_control',
+    category: 'catalog',
+    description:
+      'Reads or updates Roblox Studio internal settings (Studio Theme Light/Dark, Tab Width, Camera Speed, Rendering, Physics debug overlays, DraggerService ribbon snap/angle/collisions, UserGameSettings) and GlobalBasicSettings_13_Studio.xml.',
+    schema: z.object({
+      action: z.enum(['get_all', 'set_theme', 'set_setting', 'read_global_xml']).optional().default('get_all'),
+      group: z
+        .enum([
+          'Studio',
+          'Rendering',
+          'Physics',
+          'Network',
+          'Diagnostics',
+          'Task Scheduler',
+          'Game Options',
+          'Lua',
+          'StudioService',
+          'DraggerService',
+          'UserGameSettings',
+        ])
+        .optional(),
+      property: z.string().optional(),
+      value: z.any().optional(),
+      theme: z.string().optional().describe('Target Studio theme name e.g. Light or Dark'),
+    }),
+  },
+  {
+    name: 'studio_visualization_modes',
+    category: 'vision',
+    description:
+      'Lists or toggles Roblox Studio VisualizationModeService viewport overlays (Lights, AmbientOcclusion, Grid, ViewSelector, AwakeParts, AnchoredParts, NetworkOwner, Assemblies, Welds, Constraints, GUIOverlay, PathfindingMesh).',
+    schema: z.object({
+      action: z.enum(['list', 'set']).optional().default('list'),
+      category: z.string().optional(),
+      mode: z.string().optional(),
+      enabled: z.boolean().optional(),
+    }),
+  },
+  {
+    name: 'studio_deep_inspect',
+    category: 'hierarchy',
+    description:
+      'Returns full bottom-to-corner DataModel diagnostics: all 117 services, ReflectionService class count & properties, CoreGui/PluginGuiService children, memory/FPS Stats, Workspace/Lighting/SoundService environment, and optional RoSight widget toggle.',
+    schema: z.object({
+      className: z.string().optional().describe('Optional Roblox class name to inspect via ReflectionService'),
+      showRoSightWidget: z.boolean().optional().describe('Optional toggle for RoSight telemetry DockWidget'),
+    }),
+  },
+  {
+    name: 'studio_physics_collision_groups',
+    category: 'world',
+    description:
+      'Lists, registers, unregisters, configures collidability, or assigns PhysicsService CollisionGroups on BaseParts and Models.',
+    schema: z.object({
+      action: z.enum(['list', 'register', 'unregister', 'set_collidable', 'assign_part']).optional().default('list'),
+      groupName: z.string().optional(),
+      otherGroupName: z.string().optional(),
+      collidable: z.boolean().optional(),
+      partPath: z.string().optional(),
+    }),
+  },
+  {
+    name: 'studio_dismiss_overlays',
+    category: 'input',
+    description:
+      'Autonomously dismisses Roblox Studio CoreGui overlay notifications (e.g. Rojo update banners) and Win32/Qt modal dialogs (e.g. Auto Recovery File Found) using VirtualInputManager + CoreGui cleanup + Win32 UI Automation.',
+    schema: z.object({
+      preferredButtons: z
+        .array(z.string())
+        .optional()
+        .default(['Ignore', 'Dismiss', 'Cancel', 'Close', 'Not Now', 'OK']),
+      closeFallback: z.boolean().optional().default(true),
+      includeCoreGui: z.boolean().optional().default(true),
+      includeWin32Dialogs: z.boolean().optional().default(true),
+      dryRun: z.boolean().optional().default(false),
+    }),
+  },
+  {
+    name: 'studio_inject_icon_block',
+    description:
+      'Injects a real 3D voxel Icon Block Model (crown, star, heart, sword, shield, coin, gem, bolt, trophy, key, skull, arrow, or custom matrix) with Neon/Plastic Parts, PointLight, BillboardGui, CollectionService tag, and spin controller script.',
+    schema: z.object({
+      preset: z
+        .enum(['crown', 'star', 'heart', 'sword', 'shield', 'coin', 'gem', 'bolt', 'trophy', 'key', 'skull', 'arrow'])
+        .optional()
+        .default('crown'),
+      matrix: z.array(z.string()).optional(),
+      name: z.string().optional(),
+      parent: z.string().optional().default('game.Workspace'),
+      position: z.union([Vec3Schema, z.array(z.number()).length(3)]).optional(),
+      voxelSize: z.number().min(0.2).max(10).optional().default(0.9),
+      color: ColorSchema.optional(),
+      secondaryColor: ColorSchema.optional(),
+      animateSpin: z.boolean().optional().default(true),
+      pedestal: z.boolean().optional().default(true),
+      label: z.string().optional(),
+      replace: z.boolean().optional().default(true),
+    }),
+  },
+  {
+    name: 'studio_inject_animation',
+    description:
+      'Injects a real Roblox KeyframeSequence (with Keyframe and Pose hierarchies) into ReplicatedStorage.RoSightAnimations, or attaches a tween_loop / cframe_procedural Script to a BasePart.',
+    schema: z.object({
+      mode: z.enum(['keyframe_sequence', 'tween_loop', 'cframe_procedural']).optional().default('keyframe_sequence'),
+      preset: z.enum(['hero_victory', 'collect_burst', 'walk_cycle', 'sword_slash']).optional().default('hero_victory'),
+      name: z.string().optional(),
+      parent: z.string().optional().default('game.ReplicatedStorage.RoSightAnimations'),
+      target: z.string().optional(),
+      loop: z.boolean().optional(),
+      keyframes: z.array(z.record(z.string(), z.any())).optional(),
+      replace: z.boolean().optional().default(true),
+    }),
+  },
+  {
+    name: 'studio_inject_game_system',
+    description:
+      'Injects a complete playable Roblox game blueprint (arena/city geometry, 3D Icon Blocks, KeyframeSequence animation, RemoteEvents, ServerScriptService RulesEngine, StarterGui HUD, and StarterPlayerScripts controller).',
+    schema: z.object({
+      blueprint: z
+        .enum([
+          'coin_arena',
+          'paintball_city',
+          'obby_course',
+          'checkpoint_race',
+          'battle_ring',
+          'collectathon',
+          'portal_hub',
+          'speed_run',
+          'defense_beacon',
+        ])
+        .optional()
+        .default('coin_arena'),
+      name: z.string().optional(),
+      position: z.union([Vec3Schema, z.array(z.number()).length(3)]).optional(),
+      targetScore: z.number().int().min(1).max(10000).optional().default(50),
+      botCount: z.number().int().min(0).max(24).optional().default(12),
+      replace: z.boolean().optional().default(true),
     }),
   },
 ];

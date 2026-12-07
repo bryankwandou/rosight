@@ -28,6 +28,8 @@ export default function HomePage() {
   const {
     t,
     spawnSignalPart,
+    injectIconBlockInScene,
+    injectPaintballScene,
     setLightingPreset,
     toggleTerrainRing,
     triggerCapture,
@@ -35,6 +37,10 @@ export default function HomePage() {
     resetObservatory,
     lighting,
     terrainRing,
+    spatialScanResult,
+    clearSpatialScan,
+    capturedPng,
+    clearCapturedPng,
   } = useApp();
 
   const [copiedCli, setCopiedCli] = useState(false);
@@ -191,10 +197,30 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={triggerSpatialScan}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors duration-100 ${
+                      spatialScanResult
+                        ? 'border-[var(--connected)] bg-[var(--panel)] text-[var(--foreground)]'
+                        : 'border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                    }`}
                   >
                     <Crosshair className="h-3.5 w-3.5" />
                     <span>{t.actions.spatialScan}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => injectIconBlockInScene('crown')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--foreground)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Inject Icon Block</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={injectPaintballScene}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-xs font-medium text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--foreground)]"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Load Paintball City</span>
                   </button>
                   <button
                     type="button"
@@ -205,6 +231,85 @@ export default function HomePage() {
                     <span>{t.actions.resetScene}</span>
                   </button>
                 </div>
+
+                {/* Live Spatial Raycast & Viewport Capture Result Drawer */}
+                {spatialScanResult && (
+                  <div
+                    data-testid="spatial-scan-results"
+                    className="mt-3 rounded-lg border border-[var(--connected)]/40 bg-[var(--background)] p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
+                      <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[var(--connected)]">
+                        <Crosshair className="h-3.5 w-3.5" />
+                        <span>
+                          studio_spatial_scan: {spatialScanResult.hitCount}/{spatialScanResult.raysCast} Raycast Hits ({spatialScanResult.visiblePartCount} Parts @ {spatialScanResult.timestamp})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearSpatialScan}
+                        className="rounded border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                      >
+                        Clear Rays
+                      </button>
+                    </div>
+                    <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
+                      {spatialScanResult.hits.map((hit) => (
+                        <div
+                          key={hit.index}
+                          className="rounded border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 font-mono text-[10px]"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className={hit.isPrimaryPart ? 'font-semibold text-[var(--connected)]' : 'font-semibold text-[var(--primary)]'}>
+                              Ray #{hit.index}: {hit.targetName}
+                            </span>
+                            <span className="text-[var(--muted-foreground)]">{hit.distance}u</span>
+                          </div>
+                          <div className="mt-0.5 text-[var(--muted-foreground)]">
+                            Hit ({hit.position.join(', ')})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {capturedPng && (
+                  <div
+                    data-testid="captured-frame-preview"
+                    className="mt-3 flex flex-col gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--background)] p-3 sm:flex-row sm:items-center"
+                  >
+                    <img
+                      src={capturedPng}
+                      alt="Captured Live WebGL Viewport PNG"
+                      className="h-24 w-40 shrink-0 rounded border border-[var(--border)] object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-mono text-xs font-semibold text-[var(--foreground)]">
+                        studio_capture_viewport -&gt; Live PNG Buffer Ready (~{Math.round((capturedPng.length * 3) / 4 / 1024)} KB)
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                        Snapshot captured directly from the live Three.js render buffer above. Scroll down to Verified Telemetry or download below.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <a
+                          href={capturedPng}
+                          download="rosight-viewport-capture.png"
+                          className="rounded border border-[var(--border-strong)] bg-[var(--panel)] px-2.5 py-1 font-mono text-[11px] text-[var(--foreground)] hover:border-[var(--primary)]"
+                        >
+                          Download PNG
+                        </a>
+                        <button
+                          type="button"
+                          onClick={clearCapturedPng}
+                          className="rounded border border-[var(--border)] px-2.5 py-1 font-mono text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>

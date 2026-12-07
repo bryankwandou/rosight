@@ -36,7 +36,7 @@ function buildJsonSchema(toolName: string) {
 export async function GET() {
   return NextResponse.json({
     name: 'rosight',
-    version: '2.0.0',
+    version: '2.2.0',
     transport: 'streamable-http',
     protocolVersion: '2025-03-26',
     toolsCount: TOOL_CATALOG.length,
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
         },
         serverInfo: {
           name: 'rosight',
-          version: '2.0.0',
+          version: '2.2.0',
         },
       },
     });
@@ -130,7 +130,7 @@ export async function POST(request: Request) {
           {
             uri: 'rosight://catalog/summary',
             name: 'rosight-catalog-summary',
-            description: 'Category counts across all 1,288+ executable Studio actions.',
+            description: 'Category counts across all 1,366+ executable Studio actions.',
             mimeType: 'application/json',
           },
           {
@@ -178,7 +178,7 @@ export async function POST(request: Request) {
       receivedArguments: args,
       localBridgeUrl: 'http://127.0.0.1:44755/mcp',
       message:
-        'Validated against RoSight MCP v2.0 schema. Connect your local AI client via `rosight stdio` or `http://127.0.0.1:44755/mcp` to mutate a live Roblox Studio process.',
+        'Validated against RoSight MCP v2.2 schema. Connect your local AI client via `rosight stdio` or `http://127.0.0.1:44755/mcp` to mutate a live Roblox Studio process.',
     };
 
     if (def.name === 'studio_list_shortcuts') {
@@ -225,6 +225,33 @@ export async function POST(request: Request) {
         targetDesktop: Number(args.desktopIndex || 2),
         action: String(args.action || 'status'),
         requirements: 'Requires local Windows host running RoSight stdio/HTTP broker.',
+      };
+    } else if (def.name === 'studio_inject_icon_block') {
+      sandboxPayload = {
+        ...sandboxPayload,
+        preset: String(args.preset || 'crown'),
+        voxelGrid: '9x6 Neon + Metal Parts + PointLight + BillboardGui + SpinController',
+        collectionTag: 'RoSightIconBlock',
+      };
+    } else if (def.name === 'studio_inject_animation') {
+      sandboxPayload = {
+        ...sandboxPayload,
+        mode: String(args.mode || 'keyframe_sequence'),
+        preset: String(args.preset || 'hero_victory'),
+        targetPath: 'game.ReplicatedStorage.RoSightAnimations',
+      };
+    } else if (def.name === 'studio_inject_game_system') {
+      sandboxPayload = {
+        ...sandboxPayload,
+        blueprint: String(args.blueprint || 'paintball_city'),
+        botCount: Number(args.botCount ?? 12),
+        outputs: ['Workspace.PaintballCity', 'ReplicatedStorage.PaintballRemotes', 'ServerScriptService.PaintballServer', 'StarterGui.PaintballHUD'],
+      };
+    } else if (def.name === 'studio_dismiss_overlays') {
+      sandboxPayload = {
+        ...sandboxPayload,
+        dryRun: Boolean(args.dryRun),
+        targetsScanned: ['Win32 Auto Recovery Modal', 'CoreGui.RojoNotifications'],
       };
     }
 

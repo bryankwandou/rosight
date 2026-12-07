@@ -10,23 +10,23 @@ export function LiveProofPanel() {
 
   const verifiedChecks = [
     {
-      label: 'MCP Stdio Protocol Handshake (v2.0)',
-      detail: '52 core tools, 5 resources, 3 prompts verified via @modelcontextprotocol/sdk Client.',
+      label: 'MCP Stdio Protocol Handshake (v2.2)',
+      detail: '60 core tools, 5 resources, 3 prompts verified via @modelcontextprotocol/sdk Client.',
     },
     {
-      label: '1,288+ Extended Studio Actions & 315 Shortcuts',
-      detail: 'Full Ctrl, Shift, Alt, Ctrl+Shift, Ctrl+Alt, Shift+Alt, Function, Camera, Prefabs, and Luau matrix.',
+      label: '1,366 Extended Studio Actions & 315 Shortcuts',
+      detail: 'Full Ctrl, Shift, Alt combos, Game/Icon/KeyframeSequence injectors, Settings, and Open Cloud.',
     },
     {
-      label: 'Win32 Mouse, Keyboard & Virtual Desktop 2 Engine',
-      detail: 'Direct SendInput chords, normalized mouse orbit drags, and IVirtualDesktopManager desktop checks.',
+      label: 'Live GTA-Scale Paintball City (1,024x1,024) + 12 AI Bots',
+      detail: 'Injected live into Roblox Studio 0.749 with 48 buildings, 24 cars, Splash shield HUD, Radar & Run Playtest pass.',
     },
     {
-      label: 'Multi-AI Shared Broker & Loopback Auth',
-      detail: 'Concurrent stdio proxy promotion with zero port collisions and strict HTTP 401 token validation.',
+      label: 'Win32 Mouse, Keyboard, Overlay Dismiss & Desktop 2',
+      detail: 'UIAutomation modal dismiss, Rojo overlay dismissal, SendInput chords, and IVirtualDesktopManager desktop checks.',
     },
     {
-      label: 'RoSight.rbxmx v2.0 Plugin & Align/UI Builders',
+      label: 'RoSight.rbxmx v2.2 Plugin & Code-to-Game Injectors',
       detail: 'Installed in %LOCALAPPDATA%\\Roblox\\Plugins with ChangeHistoryService Undo on every edit.',
     },
   ];
@@ -139,21 +139,23 @@ export function LiveProofPanel() {
           </div>
         </div>
 
-        {/* Real Roblox Studio Captures */}
+        {/* Real Roblox Studio Captures (2x2 Proof Gallery) */}
         <div className="mt-6 grid gap-6 md:grid-cols-2">
           <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
             <div className="mb-3 flex items-center justify-between border-b border-[var(--border)] pb-2">
               <span className="font-mono text-xs font-semibold text-[var(--foreground)]">
-                {t.evidence.viewportTitle}
+                GTA-Scale Paintball City (1,024 x 1,024 Studs)
               </span>
               <span className="font-mono text-[10px] text-[var(--connected)]">LIVE STUDIO 0.749</span>
             </div>
             <img
-              src="/evidence/studio-viewport-live.png"
-              alt="Live Roblox Studio 3D Viewport Capture of RoSightObservatory"
+              src="/evidence/studio-paintball-city.png"
+              alt="Live Roblox Studio GTA-Scale Paintball City Skyline & Coastal Hills"
               className="w-full rounded-lg border border-[var(--border)] object-cover"
             />
-            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">{t.evidence.viewportCaption}</p>
+            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">
+              48 architectural buildings, waterfront terrain, sunlit sky & clouds, and 24 avenue cars injected directly via MCP.
+            </p>
           </div>
 
           <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
@@ -165,10 +167,46 @@ export function LiveProofPanel() {
             </div>
             <img
               src="/evidence/studio-window-live.png"
-              alt="Full Roblox Studio IDE Desktop Window Capture"
+              alt="Full Roblox Studio IDE Desktop Window Capture with Paintball City & Bots"
               className="w-full rounded-lg border border-[var(--border)] object-cover"
             />
-            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">{t.evidence.windowCaption}</p>
+            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">
+              Full Studio Ribbon, Toolbox, live City Radar minimap, Team Scoreboard, 3D Voxel Icons, and active AI Paintball Bots.
+            </p>
+          </div>
+
+          <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border)] pb-2">
+              <span className="font-mono text-xs font-semibold text-[var(--foreground)]">
+                Injected 3D Voxel Icon Blocks & Autonomous Bots
+              </span>
+              <span className="font-mono text-[10px] text-[var(--connected)]">CODE-TO-GAME</span>
+            </div>
+            <img
+              src="/evidence/studio-game-injected.png"
+              alt="Live Studio Central Plaza with 3D Voxel Icons and BlueBot AI"
+              className="w-full rounded-lg border border-[var(--border)] object-cover"
+            />
+            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">
+              Spinning neon Voxel Icon Blocks, KeyframeSequence animations, and BlueBot/OrangeBot AI patrolling the fountain plaza.
+            </p>
+          </div>
+
+          <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border)] pb-2">
+              <span className="font-mono text-xs font-semibold text-[var(--foreground)]">
+                Live Playtest Run Mode & Team HUD Verification
+              </span>
+              <span className="font-mono text-[10px] text-[var(--connected)]">RUN PLAYTEST PASS</span>
+            </div>
+            <img
+              src="/evidence/studio-paintball-playtest.png"
+              alt="Live Roblox Studio Playtest Run Mode with HUD & Zero Luau Errors"
+              className="w-full rounded-lg border border-[var(--border)] object-cover"
+            />
+            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">
+              Verified active simulation in Studio Run mode (12 bots spawned, zero Luau runtime errors in Output console).
+            </p>
           </div>
         </div>
       </div>
