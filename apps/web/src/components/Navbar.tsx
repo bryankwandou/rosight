@@ -34,7 +34,7 @@ export function Navbar() {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary">
             {navLinks.map((item) => {
               const active = pathname === item.href;
               return (
@@ -54,7 +54,7 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           <div
             className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1 font-mono text-xs"
             title={bridge.connected ? `Connected to ${bridge.placeName}` : 'WebGL Interactive Sandbox'}
@@ -111,14 +111,14 @@ export function Navbar() {
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
           aria-label="Toggle mobile menu"
-          className="flex h-11 w-11 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] md:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] lg:hidden"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-[var(--border)] bg-[var(--background)] px-4 py-4 md:hidden">
+        <div className="border-t border-[var(--border)] bg-[var(--background)] px-4 py-4 lg:hidden">
           <nav className="flex flex-col gap-1">
             {navLinks.map((item) => (
               <Link
