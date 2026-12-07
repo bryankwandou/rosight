@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { StudioBridgeBroker } from './bridge.mjs';
+import { CATALOG_STATS, SHORTCUT_CATALOG } from './tools/catalog-1000.mjs';
 import { createToolExecutor } from './tools/handlers.mjs';
 import { TOOL_DEFINITIONS } from './tools/schemas.mjs';
 
@@ -126,6 +127,57 @@ export function createRoSightMcpServer(bridge) {
         ],
       };
     }
+  );
+
+  server.registerResource(
+    'rosight-catalog-summary',
+    'rosight://catalog/summary',
+    {
+      title: 'RoSight 1,250+ Extended Catalog Summary',
+      description: 'Category counts and metadata for all 1,250+ executable Studio tools and keyboard shortcuts.',
+      mimeType: 'application/json',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify({ coreToolsCount: TOOL_DEFINITIONS.length, ...CATALOG_STATS }, null, 2),
+        },
+      ],
+    })
+  );
+
+  server.registerResource(
+    'rosight-shortcuts-all',
+    'rosight://shortcuts/all',
+    {
+      title: 'RoSight Roblox Studio Keyboard Shortcuts',
+      description: 'Complete list of all supported Ctrl, Shift, Alt, and Function keyboard shortcuts.',
+      mimeType: 'application/json',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'application/json',
+          text: JSON.stringify(
+            {
+              count: SHORTCUT_CATALOG.length,
+              shortcuts: SHORTCUT_CATALOG.map((s) => ({
+                id: s.id,
+                name: s.name,
+                shortcut: s.shortcut,
+                modifiers: s.modifiers,
+                key: s.key,
+              })),
+            },
+            null,
+            2
+          ),
+        },
+      ],
+    })
   );
 
   server.registerPrompt(

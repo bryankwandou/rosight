@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { loopbackRequest } from '../src/bridge.mjs';
+import { parseShortcutSpec } from '../src/desktop-input.mjs';
 import { rbxmxXmlToTree, treeToRbxmxXml } from '../src/rbxmx.mjs';
+import { CATALOG_STATS, EXTENDED_CATALOG, SHORTCUT_CATALOG } from '../src/tools/catalog-1000.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -69,7 +71,23 @@ function getFreePort() {
   });
 }
 
-test('MCP stdio transport exposes 42 tools, 3 resources, 3 prompts, auth enforcement, and multi-AI shared broker proxy', async () => {
+test('extended catalog has >= 1250 unique entries and >= 300 shortcuts with valid parsing', () => {
+  assert.ok(EXTENDED_CATALOG.length >= 1250, `Expected >= 1250 catalog entries, got ${EXTENDED_CATALOG.length}`);
+  assert.ok(SHORTCUT_CATALOG.length >= 300, `Expected >= 300 shortcuts, got ${SHORTCUT_CATALOG.length}`);
+  const uniqueIds = new Set(EXTENDED_CATALOG.map((e) => e.id));
+  assert.equal(uniqueIds.size, EXTENDED_CATALOG.length, 'Duplicate toolId detected in EXTENDED_CATALOG');
+  assert.equal(CATALOG_STATS.total, EXTENDED_CATALOG.length);
+
+  for (const sc of ['Ctrl+Z', 'Ctrl+Shift+V', 'Ctrl+Alt+S', 'Shift+F5', 'Alt+P', 'F', 'Shift+W']) {
+    const parsed = parseShortcutSpec(sc);
+    assert.ok(parsed.canonical.length > 0);
+  }
+  assert.throws(() => parseShortcutSpec('Ctrl+Alt+Delete'));
+  assert.throws(() => parseShortcutSpec('Alt+F4'));
+  assert.throws(() => parseShortcutSpec('Ctrl+NotARealKey'));
+});
+
+test('MCP stdio transport exposes 52 tools, 5 resources, 3 prompts, auth enforcement, shortcuts, catalog, and multi-AI shared broker proxy', async () => {
   const testPort = await getFreePort();
   const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rosight-test-'));
   const token = 'test_rosight_bridge_token_0123456789abcdef';
@@ -100,13 +118,43 @@ test('MCP stdio transport exposes 42 tools, 3 resources, 3 prompts, auth enforce
     await clientA.connect(transportA);
 
     const toolsRes = await clientA.listTools();
-    assert.equal(toolsRes.tools.length, 42, `Expected 42 tools, got ${toolsRes.tools.length}`);
+    assert.equal(toolsRes.tools.length, 52, `Expected 52 tools, got ${toolsRes.tools.length}`);
 
     const resourcesRes = await clientA.listResources();
-    assert.equal(resourcesRes.resources.length, 3);
+    assert.equal(resourcesRes.resources.length, 5, `Expected 5 resources, got ${resourcesRes.resources.length}`);
 
     const promptsRes = await clientA.listPrompts();
     assert.equal(promptsRes.prompts.length, 3);
+
+    const shortcutDry = await clientA.callTool({
+      name: 'studio_send_shortcut',
+      arguments: { shortcut: 'Ctrl+Shift+V', dryRun: true },
+    });
+    const shortcutDryJson = JSON.parse(shortcutDry.content[0].text);
+    assert.equal(shortcutDryJson.ok, true);
+    assert.equal(shortcutDryJson.canonical, 'Ctrl+Shift+V');
+
+    const shortcutBlocked = await clientA.callTool({
+      name: 'studio_send_shortcut',
+      arguments: { shortcut: 'Ctrl+Alt+Delete', dryRun: true },
+    });
+    assert.equal(shortcutBlocked.isError, true);
+
+    const listShortcutsRes = await clientA.callTool({
+      name: 'studio_list_shortcuts',
+      arguments: { modifier: 'ctrl_shift', limit: 20 },
+    });
+    const listShortcutsJson = JSON.parse(listShortcutsRes.content[0].text);
+    assert.ok(listShortcutsJson.totalShortcuts >= 300);
+    assert.ok(listShortcutsJson.shortcuts.length > 0);
+
+    const searchRes = await clientA.callTool({
+      name: 'studio_catalog_search',
+      arguments: { category: 'prefabs', query: 'observatory', limit: 10 },
+    });
+    const searchJson = JSON.parse(searchRes.content[0].text);
+    assert.ok(searchJson.totalCatalog >= 1250);
+    assert.ok(searchJson.items.length >= 1);
 
     // Verify unauthorized bridge call is rejected with 401
     const unauth = await loopbackRequest({
@@ -190,6 +238,19 @@ test('MCP stdio transport exposes 42 tools, 3 resources, 3 prompts, auth enforce
     const capCall = await clientA.callTool({ name: 'studio_capture_viewport', arguments: {} });
     assert.equal(capCall.content[0].type, 'image');
     assert.equal(capCall.content[0].mimeType, 'image/png');
+
+    const batchRes = await clientB.callTool({
+      name: 'studio_batch_execute',
+      arguments: {
+        steps: [
+          { tool: 'studio_get_status', args: {} },
+          { tool: 'studio_catalog_execute', args: { toolId: 'create_part', params: { name: 'BatchPart' } } },
+        ],
+      },
+    });
+    const batchJson = JSON.parse(batchRes.content[0].text);
+    assert.equal(batchJson.ok, true);
+    assert.equal(batchJson.executedCount, 2);
 
     stopSim = true;
     await pollerPromise;

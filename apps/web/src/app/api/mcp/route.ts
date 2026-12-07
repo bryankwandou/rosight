@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
-import { TOOL_CATALOG } from '@/lib/tool-catalog';
+import {
+  EXTENDED_CATALOG_DOMAINS,
+  EXTENDED_CATALOG_TOTAL,
+  FEATURED_SHORTCUTS,
+  SHORTCUTS_TOTAL,
+  TOOL_CATALOG,
+} from '@/lib/tool-catalog';
 
 function buildJsonSchema(toolName: string) {
   const tool = TOOL_CATALOG.find((t) => t.name === toolName);
@@ -30,10 +36,13 @@ function buildJsonSchema(toolName: string) {
 export async function GET() {
   return NextResponse.json({
     name: 'rosight',
-    version: '1.0.0',
+    version: '2.0.0',
     transport: 'streamable-http',
     protocolVersion: '2025-03-26',
     toolsCount: TOOL_CATALOG.length,
+    extendedCatalogCount: EXTENDED_CATALOG_TOTAL,
+    shortcutsCount: SHORTCUTS_TOTAL,
+    resourcesCount: 5,
     note: 'Send JSON-RPC 2.0 POST requests here (initialize, tools/list, tools/call, resources/list, prompts/list). For live Roblox Studio execution, run local stdio/bridge via `rosight stdio` or `http://127.0.0.1:44755/mcp`.',
   });
 }
@@ -66,7 +75,7 @@ export async function POST(request: Request) {
         },
         serverInfo: {
           name: 'rosight',
-          version: '1.0.0',
+          version: '2.0.0',
         },
       },
     });
@@ -118,6 +127,18 @@ export async function POST(request: Request) {
             description: 'Latest Studio Output messages.',
             mimeType: 'application/json',
           },
+          {
+            uri: 'rosight://catalog/summary',
+            name: 'rosight-catalog-summary',
+            description: 'Category counts across all 1,288+ executable Studio actions.',
+            mimeType: 'application/json',
+          },
+          {
+            uri: 'rosight://shortcuts/all',
+            name: 'rosight-shortcuts-all',
+            description: 'Complete list of 315 Ctrl, Shift, Alt, and Function Roblox Studio shortcuts.',
+            mimeType: 'application/json',
+          },
         ],
       },
     });
@@ -149,6 +170,64 @@ export async function POST(request: Request) {
       });
     }
 
+    let sandboxPayload: Record<string, unknown> = {
+      ok: true,
+      mode: 'cloud_sandbox',
+      tool: def.name,
+      category: def.category,
+      receivedArguments: args,
+      localBridgeUrl: 'http://127.0.0.1:44755/mcp',
+      message:
+        'Validated against RoSight MCP v2.0 schema. Connect your local AI client via `rosight stdio` or `http://127.0.0.1:44755/mcp` to mutate a live Roblox Studio process.',
+    };
+
+    if (def.name === 'studio_list_shortcuts') {
+      const mod = String(args.modifier || 'all').toLowerCase();
+      const q = String(args.query || '').trim().toLowerCase();
+      const matched = FEATURED_SHORTCUTS.filter((s) => {
+        if (mod !== 'all' && s.group !== mod) return false;
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.shortcut.toLowerCase().includes(q) ||
+          s.description.toLowerCase().includes(q)
+        );
+      });
+      sandboxPayload = {
+        ...sandboxPayload,
+        totalShortcuts: SHORTCUTS_TOTAL,
+        featuredMatched: matched.length,
+        shortcuts: matched,
+      };
+    } else if (def.name === 'studio_catalog_search') {
+      const cat = String(args.category || 'all').toLowerCase();
+      const domains =
+        cat === 'all'
+          ? EXTENDED_CATALOG_DOMAINS
+          : EXTENDED_CATALOG_DOMAINS.filter((d) => d.id === cat);
+      sandboxPayload = {
+        ...sandboxPayload,
+        totalCatalog: EXTENDED_CATALOG_TOTAL,
+        shortcutsTotal: SHORTCUTS_TOTAL,
+        domains,
+      };
+    } else if (def.name === 'studio_send_shortcut') {
+      const sc = String(args.shortcut || 'Ctrl+Shift+V');
+      sandboxPayload = {
+        ...sandboxPayload,
+        dryRun: true,
+        canonical: sc,
+        tokens: sc.split('+').map((x) => x.trim()),
+      };
+    } else if (def.name === 'studio_virtual_desktop') {
+      sandboxPayload = {
+        ...sandboxPayload,
+        targetDesktop: Number(args.desktopIndex || 2),
+        action: String(args.action || 'status'),
+        requirements: 'Requires local Windows host running RoSight stdio/HTTP broker.',
+      };
+    }
+
     return NextResponse.json({
       jsonrpc: '2.0',
       id,
@@ -156,20 +235,7 @@ export async function POST(request: Request) {
         content: [
           {
             type: 'text',
-            text: JSON.stringify(
-              {
-                ok: true,
-                mode: 'cloud_sandbox',
-                tool: def.name,
-                category: def.category,
-                receivedArguments: args,
-                localBridgeUrl: 'http://127.0.0.1:44755/mcp',
-                message:
-                  'Validated against RoSight MCP schema. Connect your local AI client via `rosight stdio` or `http://127.0.0.1:44755/mcp` to mutate a live Roblox Studio process.',
-              },
-              null,
-              2
-            ),
+            text: JSON.stringify(sandboxPayload, null, 2),
           },
         ],
       },

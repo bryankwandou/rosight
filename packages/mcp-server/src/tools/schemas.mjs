@@ -473,6 +473,202 @@ export const TOOL_DEFINITIONS = [
       maxPageSize: z.number().int().min(1).max(100).optional().default(25),
     }),
   },
+
+  // ================= KEYBOARD, MOUSE & VIRTUAL DESKTOP (5) =================
+  {
+    name: 'studio_send_shortcut',
+    category: 'input',
+    description:
+      'Sends any real Win32 keyboard shortcut or modifier combo (Ctrl, Shift, Alt, Win + A-Z/0-9/F1-F24/Arrows/Punctuation) directly to the Roblox Studio window via SendInput.',
+    schema: z.object({
+      shortcut: z.string().min(1).describe('e.g. "Ctrl+Shift+V", "Ctrl+D", "Ctrl+1", "Shift+F5", "Alt+P", "F"'),
+      holdMs: z.number().int().min(0).max(5000).optional().default(35),
+      repeat: z.number().int().min(1).max(50).optional().default(1),
+      focusStudio: z.boolean().optional().default(true),
+      allowDestructive: z.boolean().optional().default(false),
+      dryRun: z.boolean().optional().default(false),
+    }),
+  },
+  {
+    name: 'studio_send_key_sequence',
+    category: 'input',
+    description:
+      'Executes an ordered sequence of keyboard shortcuts, Unicode text typing (into Script Editor, Command Bar, or Explorer search), and timed waits inside Roblox Studio.',
+    schema: z.object({
+      steps: z
+        .array(
+          z.object({
+            type: z.enum(['shortcut', 'text', 'wait']),
+            shortcut: z.string().optional(),
+            text: z.string().optional(),
+            holdMs: z.number().int().min(0).max(5000).optional(),
+            repeat: z.number().int().min(1).max(50).optional(),
+            delayMs: z.number().int().min(0).max(200).optional(),
+            ms: z.number().int().min(10).max(10000).optional(),
+          })
+        )
+        .min(1)
+        .max(100),
+      focusStudio: z.boolean().optional().default(true),
+      dryRun: z.boolean().optional().default(false),
+    }),
+  },
+  {
+    name: 'studio_mouse_action',
+    category: 'input',
+    description:
+      'Performs human-equivalent Win32 mouse move, click, double-click, right-click, middle-click, smooth interpolated drag (orbit/pan/box-select), or scroll wheel inside Roblox Studio with optional Ctrl/Shift/Alt modifiers.',
+    schema: z.object({
+      action: z.enum(['move', 'click', 'double_click', 'right_click', 'middle_click', 'drag', 'scroll']),
+      nx: z.number().min(0).max(1).optional().describe('Normalized start X within Studio window (0..1)'),
+      ny: z.number().min(0).max(1).optional().describe('Normalized start Y within Studio window (0..1)'),
+      x: z.number().int().optional(),
+      y: z.number().int().optional(),
+      toNx: z.number().min(0).max(1).optional().describe('Normalized drag end X (0..1)'),
+      toNy: z.number().min(0).max(1).optional().describe('Normalized drag end Y (0..1)'),
+      toX: z.number().int().optional(),
+      toY: z.number().int().optional(),
+      button: z.enum(['left', 'right', 'middle']).optional().default('left'),
+      delta: z.number().int().min(-20).max(20).optional().default(3),
+      steps: z.number().int().min(1).max(60).optional().default(12),
+      modifiers: z.array(z.enum(['ctrl', 'shift', 'alt'])).optional().default([]),
+      focusStudio: z.boolean().optional().default(true),
+      dryRun: z.boolean().optional().default(false),
+    }),
+  },
+  {
+    name: 'studio_virtual_desktop',
+    category: 'input',
+    description:
+      'Inspects Windows Virtual Desktops, switches to a target desktop (e.g. Desktop 2), launches Roblox Studio directly on Desktop 2, or moves an existing Studio window using IVirtualDesktopManager.',
+    schema: z.object({
+      action: z.enum(['status', 'ensure_desktop', 'switch', 'launch_studio_on_desktop', 'move_studio_to_desktop']),
+      desktopIndex: z.number().int().min(1).max(12).optional().default(2),
+      placePath: z.string().optional(),
+      waitMs: z.number().int().min(3000).max(60000).optional().default(15000),
+    }),
+  },
+  {
+    name: 'studio_list_shortcuts',
+    category: 'input',
+    description:
+      'Lists and filters the 310+ supported Roblox Studio keyboard shortcuts and Ctrl/Shift/Alt/Function combinations.',
+    schema: z.object({
+      query: z.string().optional().default(''),
+      modifier: z.enum(['all', 'ctrl', 'shift', 'alt', 'ctrl_shift', 'ctrl_alt', 'shift_alt']).optional().default('all'),
+      subGroup: z.string().optional(),
+      limit: z.number().int().min(1).max(400).optional().default(100),
+    }),
+  },
+
+  // ================= 1,250+ COMMAND MATRIX & ADVANCED STUDIO (5) =================
+  {
+    name: 'studio_catalog_search',
+    category: 'catalog',
+    description:
+      'Searches the 1,250+ executable Roblox Studio tools, shortcuts, creatable classes, materials, prefabs, lighting presets, Luau templates, UI builders, and physics transforms.',
+    schema: z.object({
+      query: z.string().optional().default(''),
+      category: z
+        .enum([
+          'all',
+          'shortcuts',
+          'instances',
+          'materials_terrain',
+          'prefabs',
+          'lighting_vfx',
+          'camera_vision',
+          'luau_scripts',
+          'ui_hud',
+          'physics_transform',
+          'workflow_cloud',
+        ])
+        .optional()
+        .default('all'),
+      modifier: z.enum(['all', 'ctrl', 'shift', 'alt', 'ctrl_shift', 'ctrl_alt', 'shift_alt']).optional().default('all'),
+      limit: z.number().int().min(1).max(250).optional().default(50),
+      offset: z.number().int().min(0).optional().default(0),
+    }),
+  },
+  {
+    name: 'studio_catalog_execute',
+    category: 'catalog',
+    description:
+      'Executes any toolId from the 1,250+ RoSight extended Studio catalog against live Roblox Studio or the Win32 input engine.',
+    schema: z.object({
+      toolId: z.string().min(1),
+      params: z.record(z.any()).optional().default({}),
+    }),
+  },
+  {
+    name: 'studio_batch_execute',
+    category: 'catalog',
+    description:
+      'Executes an ordered pipeline of multiple RoSight MCP tool calls in a single turn with optional stopOnError and viewport capture.',
+    schema: z.object({
+      steps: z
+        .array(
+          z.object({
+            tool: z.string().min(1),
+            args: z.record(z.any()).optional().default({}),
+          })
+        )
+        .min(1)
+        .max(40),
+      stopOnError: z.boolean().optional().default(true),
+      captureAfterEach: z.boolean().optional().default(false),
+    }),
+  },
+  {
+    name: 'studio_align_and_arrange',
+    category: 'catalog',
+    description:
+      'Aligns, distributes, snaps to grid, drops to floor via raycast, mirrors, welds, anchors, or builds linear/radial/grid arrays on target paths or current Studio Selection.',
+    schema: z.object({
+      action: z.enum([
+        'align',
+        'distribute',
+        'snap_grid',
+        'drop_to_floor',
+        'mirror',
+        'array_linear',
+        'array_radial',
+        'array_grid',
+        'weld_all',
+        'anchor_all',
+        'unanchor_all',
+      ]),
+      paths: z.array(z.string()).optional(),
+      axis: z.enum(['x', 'y', 'z']).optional().default('x'),
+      mode: z.enum(['min', 'center', 'max']).optional().default('center'),
+      gridSize: z.number().positive().optional().default(1),
+      count: z.number().int().min(1).max(50).optional().default(4),
+      spacing: z.number().optional().default(6),
+      radius: z.number().positive().optional().default(14),
+    }),
+  },
+  {
+    name: 'studio_ui_builder',
+    category: 'catalog',
+    description:
+      'Constructs polished ScreenGui, SurfaceGui, or BillboardGui components (HUD topbar, health bar, toast, modal, inventory grid, telemetry overlay, surface monitor, billboard tag) inside an Undo recording.',
+    schema: z.object({
+      preset: z.enum([
+        'hud_topbar',
+        'health_bar',
+        'notification_toast',
+        'modal_dialog',
+        'inventory_grid',
+        'telemetry_overlay',
+        'surface_monitor',
+        'billboard_tag',
+      ]),
+      parentPath: z.string().optional(),
+      name: z.string().optional(),
+      title: z.string().optional(),
+      accentColor: ColorSchema.optional(),
+    }),
+  },
 ];
 
 export const TOOL_MAP = new Map(TOOL_DEFINITIONS.map((t) => [t.name, t]));

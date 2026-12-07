@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loopbackRequest } from '../bridge.mjs';
+import { sendStudioKeySequence, sendStudioMouseAction, sendStudioShortcut, virtualDesktopAction } from '../desktop-input.mjs';
 import { captureStudioWindow, launchOrFocusStudio } from '../desktop-vision.mjs';
 import { datastoreOps, publishPlace, universeOps, uploadAsset } from '../open-cloud.mjs';
 import { rbxmxXmlToTree, writeRbxmxFile } from '../rbxmx.mjs';
+import { CATALOG_STATS, SHORTCUT_CATALOG, executeCatalogEntry, searchCatalog } from './catalog-1000.mjs';
 
 function textResult(obj) {
   return {
@@ -349,6 +351,102 @@ export function createToolExecutor(bridge) {
 
       case 'cloud_datastore_ops':
         return textResult(await datastoreOps(args));
+
+      // ================= KEYBOARD, MOUSE & VIRTUAL DESKTOP =================
+      case 'studio_send_shortcut':
+        return textResult(await sendStudioShortcut(args));
+
+      case 'studio_send_key_sequence':
+        return textResult(await sendStudioKeySequence(args));
+
+      case 'studio_mouse_action':
+        return textResult(await sendStudioMouseAction(args));
+
+      case 'studio_virtual_desktop':
+        return textResult(await virtualDesktopAction(args));
+
+      case 'studio_list_shortcuts': {
+        const q = String(args.query || '').trim().toLowerCase();
+        const mod = String(args.modifier || 'all').toLowerCase();
+        const sub = args.subGroup ? String(args.subGroup).toLowerCase() : null;
+        const limit = Math.max(1, Math.min(400, Number(args.limit) || 100));
+
+        const matched = SHORTCUT_CATALOG.filter((item) => {
+          if (sub && String(item.subGroup || '').toLowerCase() !== sub) return false;
+          if (mod !== 'all') {
+            const mods = (item.modifiers || []).map((m) => m.toLowerCase());
+            if (mod === 'ctrl_shift') {
+              if (!mods.includes('ctrl') || !mods.includes('shift')) return false;
+            } else if (mod === 'ctrl_alt') {
+              if (!mods.includes('ctrl') || !mods.includes('alt')) return false;
+            } else if (mod === 'shift_alt') {
+              if (!mods.includes('shift') || !mods.includes('alt')) return false;
+            } else if (!mods.includes(mod)) {
+              return false;
+            }
+          }
+          if (!q) return true;
+          return (
+            item.id.toLowerCase().includes(q) ||
+            item.name.toLowerCase().includes(q) ||
+            item.shortcut.toLowerCase().includes(q) ||
+            item.description.toLowerCase().includes(q)
+          );
+        });
+
+        return textResult({
+          totalShortcuts: SHORTCUT_CATALOG.length,
+          matchedCount: matched.length,
+          shortcuts: matched.slice(0, limit),
+        });
+      }
+
+      // ================= 1,250+ COMMAND MATRIX & ADVANCED STUDIO =================
+      case 'studio_catalog_search':
+        return textResult({
+          stats: CATALOG_STATS,
+          ...searchCatalog(args),
+        });
+
+      case 'studio_catalog_execute':
+        return textResult(
+          await executeCatalogEntry(args.toolId, args.params || {}, {
+            bridge,
+            executeTool,
+          })
+        );
+
+      case 'studio_batch_execute': {
+        const results = [];
+        for (let i = 0; i < (args.steps || []).length; i++) {
+          const step = args.steps[i];
+          if (step.tool === 'studio_batch_execute') {
+            throw new Error('Nested studio_batch_execute is not allowed.');
+          }
+          try {
+            const out = await executeTool(step.tool, step.args || {});
+            results.push({ index: i, tool: step.tool, ok: true, result: out });
+            if (args.captureAfterEach) {
+              const cap = await executeTool('studio_capture_viewport', { restoreCamera: true });
+              results[results.length - 1].capture = cap?.content?.find((c) => c.type === 'text')?.text || null;
+            }
+          } catch (err) {
+            results.push({ index: i, tool: step.tool, ok: false, error: err?.message || String(err) });
+            if (args.stopOnError !== false) break;
+          }
+        }
+        return textResult({
+          ok: results.every((r) => r.ok),
+          executedCount: results.length,
+          results,
+        });
+      }
+
+      case 'studio_align_and_arrange':
+        return textResult(await bridge.dispatch('align_and_arrange', args));
+
+      case 'studio_ui_builder':
+        return textResult(await bridge.dispatch('ui_builder', args));
 
       default:
         throw new Error(`Unknown RoSight MCP tool: ${name}`);

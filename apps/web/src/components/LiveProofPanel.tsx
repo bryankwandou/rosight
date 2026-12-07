@@ -10,24 +10,24 @@ export function LiveProofPanel() {
 
   const verifiedChecks = [
     {
-      label: 'MCP Stdio Protocol Handshake',
-      detail: '42 tools, 3 resources, 3 prompts verified via @modelcontextprotocol/sdk Client.',
+      label: 'MCP Stdio Protocol Handshake (v2.0)',
+      detail: '52 core tools, 5 resources, 3 prompts verified via @modelcontextprotocol/sdk Client.',
     },
     {
-      label: 'Multi-AI Shared Broker Proxy',
-      detail: 'Second stdio client promoted to proxy cleanly with zero EADDRINUSE collisions.',
+      label: '1,288+ Extended Studio Actions & 315 Shortcuts',
+      detail: 'Full Ctrl, Shift, Alt, Ctrl+Shift, Ctrl+Alt, Shift+Alt, Function, Camera, Prefabs, and Luau matrix.',
     },
     {
-      label: 'Loopback Token Enforcement',
-      detail: 'Invalid X-RoSight-Token requests rejected deterministically with HTTP 401.',
+      label: 'Win32 Mouse, Keyboard & Virtual Desktop 2 Engine',
+      detail: 'Direct SendInput chords, normalized mouse orbit drags, and IVirtualDesktopManager desktop checks.',
     },
     {
-      label: 'RBXMX XML Round-Trip Codec',
-      detail: 'Model, BasePart, CFrame, Vector3, Color3, and Script Source serialized & parsed.',
+      label: 'Multi-AI Shared Broker & Loopback Auth',
+      detail: 'Concurrent stdio proxy promotion with zero port collisions and strict HTTP 401 token validation.',
     },
     {
-      label: 'Roblox Studio Plugin Installed',
-      detail: 'RoSight.rbxmx deployed to %LOCALAPPDATA%\\Roblox\\Plugins and registered in Antigravity.',
+      label: 'RoSight.rbxmx v2.0 Plugin & Align/UI Builders',
+      detail: 'Installed in %LOCALAPPDATA%\\Roblox\\Plugins with ChangeHistoryService Undo on every edit.',
     },
   ];
 
@@ -136,6 +136,39 @@ export function LiveProofPanel() {
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
+          </div>
+        </div>
+
+        {/* Real Roblox Studio Captures */}
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border)] pb-2">
+              <span className="font-mono text-xs font-semibold text-[var(--foreground)]">
+                {t.evidence.viewportTitle}
+              </span>
+              <span className="font-mono text-[10px] text-[var(--connected)]">LIVE STUDIO 0.749</span>
+            </div>
+            <img
+              src="/evidence/studio-viewport-live.png"
+              alt="Live Roblox Studio 3D Viewport Capture of RoSightObservatory"
+              className="w-full rounded-lg border border-[var(--border)] object-cover"
+            />
+            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">{t.evidence.viewportCaption}</p>
+          </div>
+
+          <div className="min-w-0 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--border)] pb-2">
+              <span className="font-mono text-xs font-semibold text-[var(--foreground)]">
+                {t.evidence.windowTitle}
+              </span>
+              <span className="font-mono text-[10px] text-[var(--connected)]">WIN32 FULL IDE</span>
+            </div>
+            <img
+              src="/evidence/studio-window-live.png"
+              alt="Full Roblox Studio IDE Desktop Window Capture"
+              className="w-full rounded-lg border border-[var(--border)] object-cover"
+            />
+            <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">{t.evidence.windowCaption}</p>
           </div>
         </div>
       </div>

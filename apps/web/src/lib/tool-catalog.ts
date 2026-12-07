@@ -1,4 +1,12 @@
-export type ToolCategory = 'vision' | 'hierarchy' | 'world' | 'scripts' | 'playtest' | 'cloud';
+export type ToolCategory =
+  | 'vision'
+  | 'hierarchy'
+  | 'world'
+  | 'scripts'
+  | 'playtest'
+  | 'cloud'
+  | 'input'
+  | 'catalog';
 
 export interface ToolParamDoc {
   name: string;
@@ -22,6 +30,8 @@ export const CATEGORY_LABELS: Record<ToolCategory, string> = {
   scripts: 'Script IDE & Luau',
   playtest: 'Playtest & Lifecycle',
   cloud: 'Export & Open Cloud',
+  input: 'Keyboard, Mouse & Desktop',
+  catalog: '1,288+ Command Matrix',
 };
 
 export const TOOL_CATALOG: ToolCatalogEntry[] = [
@@ -485,4 +495,208 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
     ],
     sampleArgs: { action: 'list', universeId: '12345678', datastoreName: 'PlayerProfiles' },
   },
+
+  // KEYBOARD, MOUSE & VIRTUAL DESKTOP (5)
+  {
+    name: 'studio_send_shortcut',
+    category: 'input',
+    description: 'Sends any Win32 keyboard shortcut or Ctrl/Shift/Alt/Win combo directly to the Roblox Studio window via SendInput.',
+    params: [
+      { name: 'shortcut', type: 'string', required: true, description: 'Shortcut string e.g. Ctrl+Shift+V or Shift+F5' },
+      { name: 'holdMs', type: 'number', required: false, description: 'Key hold duration in ms (0-5000)' },
+      { name: 'repeat', type: 'number', required: false, description: 'Repeat count (1-50)' },
+      { name: 'focusStudio', type: 'boolean', required: false, description: 'Focus Roblox Studio window first' },
+      { name: 'dryRun', type: 'boolean', required: false, description: 'Validate shortcut without firing OS input' },
+    ],
+    sampleArgs: { shortcut: 'Ctrl+Shift+V', holdMs: 35, dryRun: true },
+  },
+  {
+    name: 'studio_send_key_sequence',
+    category: 'input',
+    description: 'Executes an ordered sequence of shortcuts, Unicode text typing, and timed waits inside Roblox Studio.',
+    params: [
+      { name: 'steps', type: 'SequenceStep[]', required: true, description: 'Array of shortcut, text, or wait steps' },
+      { name: 'focusStudio', type: 'boolean', required: false, description: 'Focus Studio window first' },
+      { name: 'dryRun', type: 'boolean', required: false, description: 'Validate sequence without firing OS input' },
+    ],
+    sampleArgs: {
+      steps: [
+        { type: 'shortcut', shortcut: 'Ctrl+2' },
+        { type: 'wait', ms: 120 },
+        { type: 'shortcut', shortcut: 'F' },
+      ],
+      dryRun: true,
+    },
+  },
+  {
+    name: 'studio_mouse_action',
+    category: 'input',
+    description: 'Performs human-equivalent Win32 mouse clicks, right/middle drags (3D orbit/pan), or scroll wheel inside Studio with Ctrl/Shift/Alt modifiers.',
+    params: [
+      { name: 'action', type: '"move" | "click" | "double_click" | "right_click" | "middle_click" | "drag" | "scroll"', required: true, description: 'Mouse action type' },
+      { name: 'nx', type: 'number', required: false, description: 'Normalized start X (0..1)' },
+      { name: 'ny', type: 'number', required: false, description: 'Normalized start Y (0..1)' },
+      { name: 'modifiers', type: 'string[]', required: false, description: 'Optional modifiers: ctrl, shift, alt' },
+    ],
+    sampleArgs: { action: 'drag', button: 'right', nx: 0.45, ny: 0.45, toNx: 0.58, toNy: 0.42, steps: 14, dryRun: true },
+  },
+  {
+    name: 'studio_virtual_desktop',
+    category: 'input',
+    description: 'Inspects Windows Virtual Desktops, switches to Desktop 2, launches Roblox Studio on Desktop 2, or moves Studio via IVirtualDesktopManager.',
+    params: [
+      { name: 'action', type: '"status" | "ensure_desktop" | "switch" | "launch_studio_on_desktop" | "move_studio_to_desktop"', required: true, description: 'Virtual desktop action' },
+      { name: 'desktopIndex', type: 'number', required: false, description: 'Target 1-based desktop index (e.g. 2)' },
+      { name: 'placePath', type: 'string', required: false, description: 'Optional .rbxl/.rbxlx place path' },
+    ],
+    sampleArgs: { action: 'launch_studio_on_desktop', desktopIndex: 2 },
+  },
+  {
+    name: 'studio_list_shortcuts',
+    category: 'input',
+    description: 'Lists and filters all 315 supported Roblox Studio keyboard shortcuts and Ctrl/Shift/Alt/Function combinations.',
+    params: [
+      { name: 'query', type: 'string', required: false, description: 'Filter by name or key' },
+      { name: 'modifier', type: '"all" | "ctrl" | "shift" | "alt" | "ctrl_shift" | "ctrl_alt" | "shift_alt"', required: false, description: 'Modifier filter' },
+      { name: 'limit', type: 'number', required: false, description: 'Max entries (1-400)' },
+    ],
+    sampleArgs: { modifier: 'ctrl_shift', limit: 25 },
+  },
+
+  // 1,288+ COMMAND MATRIX & ADVANCED STUDIO (5)
+  {
+    name: 'studio_catalog_search',
+    category: 'catalog',
+    description: 'Searches all 1,288+ executable Roblox Studio actions across 10 domains (shortcuts, classes, materials, prefabs, lighting, Luau, UI, physics, cloud).',
+    params: [
+      { name: 'query', type: 'string', required: false, description: 'Keyword search' },
+      { name: 'category', type: 'string', required: false, description: 'Domain category filter' },
+      { name: 'modifier', type: 'string', required: false, description: 'Shortcut modifier filter' },
+      { name: 'limit', type: 'number', required: false, description: 'Page size (1-250)' },
+    ],
+    sampleArgs: { category: 'prefabs', query: 'observatory', limit: 20 },
+  },
+  {
+    name: 'studio_catalog_execute',
+    category: 'catalog',
+    description: 'Executes any toolId from the 1,288+ RoSight extended Studio catalog against live Roblox Studio or Win32 input.',
+    params: [
+      { name: 'toolId', type: 'string', required: true, description: 'Extended catalog toolId' },
+      { name: 'params', type: 'Record<string, any>', required: false, description: 'Optional parameter overrides' },
+    ],
+    sampleArgs: { toolId: 'prefab_observatory_beacon_standard' },
+  },
+  {
+    name: 'studio_batch_execute',
+    category: 'catalog',
+    description: 'Runs an ordered multi-tool MCP pipeline in one turn with optional stopOnError and viewport capture.',
+    params: [
+      { name: 'steps', type: 'BatchStep[]', required: true, description: 'Ordered array of { tool, args }' },
+      { name: 'stopOnError', type: 'boolean', required: false, description: 'Abort pipeline on first failure' },
+      { name: 'captureAfterEach', type: 'boolean', required: false, description: 'Capture PNG after each step' },
+    ],
+    sampleArgs: {
+      steps: [
+        { tool: 'studio_get_status', args: {} },
+        { tool: 'studio_configure_lighting', args: { clockTime: 16.5 } },
+      ],
+      stopOnError: true,
+    },
+  },
+  {
+    name: 'studio_align_and_arrange',
+    category: 'catalog',
+    description: 'Aligns, distributes, snaps to grid, drops to floor via raycast, mirrors, welds, anchors, or builds linear/radial/grid arrays.',
+    params: [
+      { name: 'action', type: '"align" | "distribute" | "snap_grid" | "drop_to_floor" | "mirror" | "array_linear" | "array_radial" | "array_grid" | "weld_all" | "anchor_all" | "unanchor_all"', required: true, description: 'Spatial arrangement action' },
+      { name: 'paths', type: 'string[]', required: false, description: 'Target paths (defaults to Selection)' },
+      { name: 'axis', type: '"x" | "y" | "z"', required: false, description: 'Target axis' },
+      { name: 'count', type: 'number', required: false, description: 'Array clone count' },
+    ],
+    sampleArgs: { action: 'array_radial', count: 8, radius: 16 },
+  },
+  {
+    name: 'studio_ui_builder',
+    category: 'catalog',
+    description: 'Constructs styled ScreenGui, SurfaceGui, or BillboardGui components (HUD, health bar, toast, modal, inventory grid, monitor) with Undo.',
+    params: [
+      { name: 'preset', type: '"hud_topbar" | "health_bar" | "notification_toast" | "modal_dialog" | "inventory_grid" | "telemetry_overlay" | "surface_monitor" | "billboard_tag"', required: true, description: 'UI component preset' },
+      { name: 'parentPath', type: 'string', required: false, description: 'Parent container path' },
+      { name: 'accentColor', type: 'string', required: false, description: 'Hex accent color' },
+    ],
+    sampleArgs: { preset: 'telemetry_overlay', parentPath: 'game.StarterGui', accentColor: '#FF4D2E' },
+  },
+];
+
+export interface ExtendedDomainSummary {
+  id: string;
+  label: string;
+  count: number;
+  sampleToolId: string;
+  description: string;
+}
+
+export const EXTENDED_CATALOG_TOTAL = 1288;
+export const SHORTCUTS_TOTAL = 315;
+
+export const EXTENDED_CATALOG_DOMAINS: ExtendedDomainSummary[] = [
+  { id: 'shortcuts', label: 'Keyboard Shortcuts & Combos', count: 315, sampleToolId: 'shortcut_paste_into', description: 'Ctrl, Shift, Alt, Ctrl+Shift, Ctrl+Alt, Shift+Alt, F1-F12, and Camera WASD+QE bindings.' },
+  { id: 'instances', label: 'Creatable Roblox Classes', count: 188, sampleToolId: 'create_part', description: 'Parts, Constraints, Lights, GUIs, Audio API nodes, TerrainDetails, and Controllers.' },
+  { id: 'materials_terrain', label: 'Materials, PBR Swatches & Terrain', count: 163, sampleToolId: 'terrain_cylinder_basalt', description: '44 Enum.Material appliers, 93 Terrain voxel sculptors, and 26 PBR material swatches.' },
+  { id: 'luau_scripts', label: 'Luau Templates & Audits', count: 122, sampleToolId: 'script_create_leaderstats_currency', description: 'Modular Server/Client/Module scripts, live DataModel audits, and global script grep.' },
+  { id: 'prefabs', label: '3D Architectural Prefabs', count: 120, sampleToolId: 'prefab_observatory_beacon_standard', description: 'Multi-part beacons, portals, towers, bridges, stairs, trees, and obby mechanics.' },
+  { id: 'ui_hud', label: 'UI, HUD & SurfaceGui Builders', count: 88, sampleToolId: 'ui_telemetry_overlay_orange', description: 'ScreenGui, SurfaceGui, and BillboardGui layouts across 11 curated color palettes.' },
+  { id: 'lighting_vfx', label: 'Lighting & VFX Rigs', count: 87, sampleToolId: 'lighting_golden_hour', description: 'Atmosphere, Bloom, 24-hour ClockTime presets, ParticleEmitters, Fires, and Highlights.' },
+  { id: 'physics_transform', label: 'Alignment, Arrays & Physics', count: 84, sampleToolId: 'array_radial_8', description: 'Align, distribute, grid snap, raycast drop-to-floor, mirror, weld, rotate, and scale.' },
+  { id: 'camera_vision', label: 'Camera & Dual-Layer Vision', count: 62, sampleToolId: 'vision_window_full_1440', description: 'Ortho/hero camera presets, FOV 20-120, 1x1..9x9 raycast scans, and Win32 captures.' },
+  { id: 'workflow_cloud', label: 'Desktop 2, Playtest & Cloud', count: 59, sampleToolId: 'desktop_launch_studio_2', description: 'Virtual Desktop switching, Run/Pause/Stop, RBXMX round-trip, and Open Cloud v1/v2.' },
+];
+
+export interface FeaturedShortcut {
+  id: string;
+  name: string;
+  shortcut: string;
+  modifiers: string[];
+  key: string;
+  group: 'ctrl' | 'shift' | 'alt' | 'ctrl_shift' | 'ctrl_alt' | 'shift_alt' | 'function' | 'camera';
+  description: string;
+}
+
+export const FEATURED_SHORTCUTS: FeaturedShortcut[] = [
+  { id: 'shortcut_select_tool', name: 'Select Tool', shortcut: 'Ctrl+1', modifiers: ['Ctrl'], key: '1', group: 'ctrl', description: 'Switch active Studio tool to Select' },
+  { id: 'shortcut_move_tool', name: 'Move Tool', shortcut: 'Ctrl+2', modifiers: ['Ctrl'], key: '2', group: 'ctrl', description: 'Switch active Studio tool to Move' },
+  { id: 'shortcut_scale_tool', name: 'Scale Tool', shortcut: 'Ctrl+3', modifiers: ['Ctrl'], key: '3', group: 'ctrl', description: 'Switch active Studio tool to Scale' },
+  { id: 'shortcut_rotate_tool', name: 'Rotate Tool', shortcut: 'Ctrl+4', modifiers: ['Ctrl'], key: '4', group: 'ctrl', description: 'Switch active Studio tool to Rotate' },
+  { id: 'shortcut_transform_tool', name: 'Transform Tool', shortcut: 'Ctrl+5', modifiers: ['Ctrl'], key: '5', group: 'ctrl', description: 'Switch active Studio tool to Transform' },
+  { id: 'shortcut_toggle_local_space', name: 'Local / World Space', shortcut: 'Ctrl+L', modifiers: ['Ctrl'], key: 'L', group: 'ctrl', description: 'Toggle transform handles between World and Local space' },
+  { id: 'shortcut_duplicate', name: 'Duplicate Selection', shortcut: 'Ctrl+D', modifiers: ['Ctrl'], key: 'D', group: 'ctrl', description: 'Duplicate selected Instances in place' },
+  { id: 'shortcut_group_model', name: 'Group as Model', shortcut: 'Ctrl+G', modifiers: ['Ctrl'], key: 'G', group: 'ctrl', description: 'Group selected Instances into a Model' },
+  { id: 'shortcut_ungroup_model', name: 'Ungroup Model', shortcut: 'Ctrl+U', modifiers: ['Ctrl'], key: 'U', group: 'ctrl', description: 'Ungroup selected Model' },
+  { id: 'shortcut_undo', name: 'Undo Edit', shortcut: 'Ctrl+Z', modifiers: ['Ctrl'], key: 'Z', group: 'ctrl', description: 'Undo last recorded Studio edit' },
+  { id: 'shortcut_redo_y', name: 'Redo Edit', shortcut: 'Ctrl+Y', modifiers: ['Ctrl'], key: 'Y', group: 'ctrl', description: 'Redo last undone Studio edit' },
+  { id: 'shortcut_save_place', name: 'Save Place', shortcut: 'Ctrl+S', modifiers: ['Ctrl'], key: 'S', group: 'ctrl', description: 'Save current place to Roblox or disk' },
+  { id: 'shortcut_paste_into', name: 'Paste Into Parent', shortcut: 'Ctrl+Shift+V', modifiers: ['Ctrl', 'Shift'], key: 'V', group: 'ctrl_shift', description: 'Paste copied Instances directly inside selected parent' },
+  { id: 'shortcut_csg_union', name: 'CSG Union', shortcut: 'Ctrl+Shift+G', modifiers: ['Ctrl', 'Shift'], key: 'G', group: 'ctrl_shift', description: 'Union selected BaseParts into UnionOperation' },
+  { id: 'shortcut_csg_negate', name: 'CSG Negate', shortcut: 'Ctrl+Shift+N', modifiers: ['Ctrl', 'Shift'], key: 'N', group: 'ctrl_shift', description: 'Convert selected BaseParts to NegateOperation' },
+  { id: 'shortcut_csg_separate', name: 'CSG Separate', shortcut: 'Ctrl+Shift+U', modifiers: ['Ctrl', 'Shift'], key: 'U', group: 'ctrl_shift', description: 'Separate UnionOperation back into parts' },
+  { id: 'shortcut_find_all', name: 'Find in All Scripts', shortcut: 'Ctrl+Shift+F', modifiers: ['Ctrl', 'Shift'], key: 'F', group: 'ctrl_shift', description: 'Open global Find in All Scripts pane' },
+  { id: 'shortcut_command_palette', name: 'Quick Action Palette', shortcut: 'Ctrl+Shift+P', modifiers: ['Ctrl', 'Shift'], key: 'P', group: 'ctrl_shift', description: 'Open Studio Quick Action Palette' },
+  { id: 'shortcut_collisions_toggle', name: 'Toggle Collisions', shortcut: 'Ctrl+Shift+C', modifiers: ['Ctrl', 'Shift'], key: 'C', group: 'ctrl_shift', description: 'Toggle Dragger Collisions constraint' },
+  { id: 'shortcut_toggle_explorer', name: 'Focus Explorer', shortcut: 'Ctrl+Shift+E', modifiers: ['Ctrl', 'Shift'], key: 'E', group: 'ctrl_shift', description: 'Focus or toggle Explorer pane' },
+  { id: 'shortcut_group_folder', name: 'Group as Folder', shortcut: 'Ctrl+Alt+G', modifiers: ['Ctrl', 'Alt'], key: 'G', group: 'ctrl_alt', description: 'Group selected Instances into a Folder' },
+  { id: 'key_ctrl_alt_s', name: 'Ctrl+Alt+S Combo', shortcut: 'Ctrl+Alt+S', modifiers: ['Ctrl', 'Alt'], key: 'S', group: 'ctrl_alt', description: 'Execute Ctrl+Alt+S custom binding in Studio' },
+  { id: 'shortcut_publish_roblox', name: 'Publish to Roblox', shortcut: 'Alt+P', modifiers: ['Alt'], key: 'P', group: 'alt', description: 'Open Publish to Roblox modal' },
+  { id: 'shortcut_studio_settings', name: 'Studio Settings', shortcut: 'Alt+S', modifiers: ['Alt'], key: 'S', group: 'alt', description: 'Open Roblox Studio Settings' },
+  { id: 'shortcut_anchor_toggle', name: 'Toggle Anchored', shortcut: 'Alt+A', modifiers: ['Alt'], key: 'A', group: 'alt', description: 'Toggle Anchored state on selected parts' },
+  { id: 'shortcut_dup_line_down', name: 'Duplicate Line Down', shortcut: 'Shift+Alt+Down', modifiers: ['Shift', 'Alt'], key: 'Down', group: 'shift_alt', description: 'Duplicate current Luau script line below' },
+  { id: 'key_shift_alt_a', name: 'Shift+Alt+A Combo', shortcut: 'Shift+Alt+A', modifiers: ['Shift', 'Alt'], key: 'A', group: 'shift_alt', description: 'Execute Shift+Alt+A combination in Studio' },
+  { id: 'shortcut_playtest_play_here', name: 'Stop / Play Here', shortcut: 'Shift+F5', modifiers: ['Shift'], key: 'F5', group: 'shift', description: 'Stop running playtest or start Play Here' },
+  { id: 'shortcut_follow_selection', name: 'Lock Camera Follow', shortcut: 'Shift+F', modifiers: ['Shift'], key: 'F', group: 'shift', description: 'Lock 3D viewport camera onto moving selection' },
+  { id: 'shortcut_cam_slow_forward', name: 'Precision Forward', shortcut: 'Shift+W', modifiers: ['Shift'], key: 'W', group: 'shift', description: 'Glide Studio camera forward at slow precision speed' },
+  { id: 'shortcut_playtest_play', name: 'Start Play Solo', shortcut: 'F5', modifiers: [], key: 'F5', group: 'function', description: 'Start Play Solo simulation with character' },
+  { id: 'shortcut_playtest_run', name: 'Run Server Sim', shortcut: 'F8', modifiers: [], key: 'F8', group: 'function', description: 'Start Run mode server simulation' },
+  { id: 'shortcut_toggle_breakpoint', name: 'Toggle Breakpoint', shortcut: 'F9', modifiers: [], key: 'F9', group: 'function', description: 'Toggle debugger breakpoint on active line' },
+  { id: 'shortcut_focus_selection', name: 'Focus Selection', shortcut: 'F', modifiers: [], key: 'F', group: 'camera', description: 'Frame current Selection in 3D viewport' },
+  { id: 'shortcut_cam_forward', name: 'Camera Fly Forward', shortcut: 'W', modifiers: [], key: 'W', group: 'camera', description: 'Fly Studio viewport camera forward' },
+  { id: 'shortcut_cam_up', name: 'Camera Elevate Up', shortcut: 'E', modifiers: [], key: 'E', group: 'camera', description: 'Elevate Studio viewport camera upward' },
 ];

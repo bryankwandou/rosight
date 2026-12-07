@@ -6,7 +6,7 @@ Live Showcase & Streamable HTTP MCP: https://rosight.vercel.app
 
 ## Capabilities
 
-- **42 Production MCP Tools** across 6 categories: Vision & Spatial, Hierarchy & Selection, 3D World & Terrain, Script IDE & Luau, Playtest & Lifecycle, and RBXMX Export & Open Cloud v1/v2.
+- **52 Core MCP Tools + 1,288+ Extended Studio Actions & 315 Keyboard Shortcuts** across 8 core categories and 10 extended domains: Vision & Spatial, Hierarchy & Selection, 3D World & Terrain, Script IDE & Luau, Playtest & Lifecycle, RBXMX Export & Open Cloud v1/v2, Win32 Keyboard/Mouse/Virtual Desktop 2 (`studio_send_shortcut`, `studio_send_key_sequence`, `studio_mouse_action`, `studio_virtual_desktop`, `studio_list_shortcuts`), and Command Matrix/Align/UI Builders (`studio_catalog_search`, `studio_catalog_execute`, `studio_batch_execute`, `studio_align_and_arrange`, `studio_ui_builder`).
 - **Dual-Layer Visual Perception**:
   - `studio_capture_viewport`: Captures raw PNG viewport buffers inside Roblox Studio via `StudioCaptureService:CaptureScreenshot()` (with automatic Win32 window capture fallback) and returns native MCP `image` blocks.
   - `studio_capture_window`: Captures the full Roblox Studio IDE desktop window (3D Viewport, Explorer, Properties, Output, Ribbon, RoSight telemetry widget) via Win32 `PrintWindow` / `CopyFromScreen`.
@@ -73,10 +73,10 @@ Then connect any HTTP-capable MCP client to `http://127.0.0.1:44755/mcp`.
 
 ## Repository Layout
 
-- `packages/mcp-server/`: MCP `stdio` + Streamable HTTP server, shared loopback broker, Win32 desktop vision helper, `.rbxmx` XML serializer/parser, Open Cloud v1/v2 client, and automated test suite.
-- `plugin/RoSight.lua`: Companion Roblox Studio plugin with pure-Luau base64 buffer encoding, typed DataModel codec, dockable telemetry widget, and HTTP long-poll runtime.
+- `packages/mcp-server/`: MCP `stdio` + Streamable HTTP server, shared loopback broker, Win32 desktop vision & `SendInput`/Virtual Desktop 2 automation, 1,288+ extended command catalog, `.rbxmx` XML serializer/parser, Open Cloud v1/v2 client, and automated test suite.
+- `plugin/RoSight.lua`: Companion Roblox Studio plugin v2.0.0 with pure-Luau base64 buffer encoding, typed DataModel codec, align/array & UI builders, dockable telemetry widget, and HTTP long-poll runtime.
 - `examples/rosight-sandbox.rbxlx`: Minimal editable starter place for instant calibration.
-- `apps/web/`: Next.js App Router showcase, interactive Three.js 3D Spatial Workbench, 42-tool explorer, multi-language UI (`EN` / `ID` / `JA`), and Streamable HTTP `/mcp` endpoint.
+- `apps/web/`: Next.js App Router showcase, interactive Three.js 3D Spatial Workbench, 52-tool playground, 315+ shortcut keycap lab, 1,288+ action domain explorer, multi-language UI (`EN` / `ID` / `JA`), and Streamable HTTP `/mcp` endpoint.
 
 ## Verification
 

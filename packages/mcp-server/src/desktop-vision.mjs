@@ -113,7 +113,7 @@ public static class RoSightWin32 {
 
       Rectangle cropRect = new Rectangle(0, 0, fullW, fullH);
       if (region == "viewport_area") {
-        cropRect = new Rectangle((int)(fullW * 0.14), (int)(fullH * 0.14), (int)(fullW * 0.62), (int)(fullH * 0.66));
+        cropRect = new Rectangle((int)(fullW * 0.30), (int)(fullH * 0.32), (int)(fullW * 0.68), (int)(fullH * 0.66));
       } else if (region == "explorer_area") {
         cropRect = new Rectangle((int)(fullW * 0.74), (int)(fullH * 0.12), (int)(fullW * 0.25), (int)(fullH * 0.82));
       } else if (region == "output_area") {
@@ -253,10 +253,19 @@ export async function focusStudioWindow() {
   return stdout.trim().toLowerCase() === 'true';
 }
 
-export async function launchOrFocusStudio({ placePath, focusOnly = false } = {}) {
+export async function launchOrFocusStudio({ placePath, focusOnly = false, desktopIndex } = {}) {
   if (focusOnly) {
+    if (typeof desktopIndex === 'number' && desktopIndex >= 1) {
+      const { virtualDesktopAction } = await import('./desktop-input.mjs');
+      await virtualDesktopAction({ action: 'switch', desktopIndex });
+    }
     const focused = await focusStudioWindow();
-    return { action: 'focus', focused };
+    return { action: 'focus', focused, desktopIndex: desktopIndex || null };
+  }
+
+  if (typeof desktopIndex === 'number' && desktopIndex >= 1) {
+    const { virtualDesktopAction } = await import('./desktop-input.mjs');
+    await virtualDesktopAction({ action: 'switch', desktopIndex });
   }
 
   const exe = findRobloxStudioExe();
@@ -285,5 +294,6 @@ export async function launchOrFocusStudio({ placePath, focusOnly = false } = {})
     pid: child.pid,
     executable: exe,
     placePath: placePath ? path.resolve(placePath) : null,
+    desktopIndex: desktopIndex || null,
   };
 }

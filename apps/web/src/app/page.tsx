@@ -21,6 +21,7 @@ import { ClientConfigHub } from '@/components/ClientConfigHub';
 import { HeroViewport3D } from '@/components/HeroViewport3D';
 import { InteractiveWalkthrough } from '@/components/InteractiveWalkthrough';
 import { LiveProofPanel } from '@/components/LiveProofPanel';
+import { ShortcutMatrixSection } from '@/components/ShortcutMatrixSection';
 import { ToolCatalogExplorer } from '@/components/ToolCatalogExplorer';
 
 export default function HomePage() {
@@ -231,6 +232,7 @@ export default function HomePage() {
       <ArchitectureFlow />
       <ClientConfigHub />
       <LiveProofPanel />
+      <ShortcutMatrixSection />
       <ToolCatalogExplorer limit={12} />
     </div>
   );

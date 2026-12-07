@@ -19,7 +19,7 @@ end)
 local BRIDGE_PORT = "__ROSIGHT_BRIDGE_PORT__"
 local BRIDGE_TOKEN = "__ROSIGHT_BRIDGE_TOKEN__"
 local BASE_URL = "http://127.0.0.1:" .. BRIDGE_PORT
-local PLUGIN_VERSION = "1.0.0"
+local PLUGIN_VERSION = "2.0.0"
 
 local sessionMode = if RunService:IsEdit()
 	then "Edit"
@@ -422,10 +422,13 @@ function Handlers.capture_viewport(args)
 		end)
 	end
 
-	local uiCaptureMode = Enum.StudioCaptureUIMode and Enum.StudioCaptureUIMode.None or nil
-	if args.uiMode == "WithUI" and Enum.StudioCaptureUIMode then
-		uiCaptureMode = Enum.StudioCaptureUIMode.All
-	end
+	local uiCaptureMode = nil
+	pcall(function()
+		local enumObj = (Enum :: any).StudioCaptureUIMode
+		if enumObj then
+			uiCaptureMode = if args.uiMode == "WithUI" then enumObj.All else enumObj.None
+		end
+	end)
 
 	local opts: any = {
 		Format = Enum.StudioCaptureScreenshotFormat.PNG,
@@ -435,6 +438,9 @@ function Handlers.capture_viewport(args)
 	end
 
 	local captureObj = StudioCaptureService:CaptureScreenshot(opts)
+	if not captureObj then
+		return { ok = false, error = "StudioCaptureService permission not granted or returned nil" }
+	end
 	local deadline = os.clock() + 8
 	while captureObj.BufferStatus == Enum.StudioCaptureBufferStatus.Pending and os.clock() < deadline do
 		task.wait(0.04)
@@ -1262,8 +1268,13 @@ function Handlers.open_script(args)
 		error("LuaSourceContainer not found at: " .. tostring(args.path))
 	end
 	local ok, err = pcall(function()
-		ScriptEditorService:OpenScriptDocumentAsync(inst, { Line = args.line or 1, Character = 1 })
+		ScriptEditorService:OpenScriptDocumentAsync(inst, { Line = args.line or 1 })
 	end)
+	if not ok then
+		ok, err = pcall(function()
+			ScriptEditorService:OpenScriptDocumentAsync(inst)
+		end)
+	end
 	if not ok then
 		error("OpenScriptDocumentAsync failed: " .. tostring(err))
 	end
@@ -1485,6 +1496,405 @@ function Handlers.import_tree_json(args)
 			end
 		end
 		return { imported = roots }
+	end)
+end
+
+function Handlers.align_and_arrange(args)
+	return withUndoRecording("RoSightAlignArrange", "RoSight Align & Arrange", function()
+		local targets = {}
+		if type(args.paths) == "table" and #args.paths > 0 then
+			for _, p in ipairs(args.paths) do
+				local inst = resolvePath(p)
+				if inst then
+					table.insert(targets, inst)
+				end
+			end
+		else
+			targets = Selection:Get()
+		end
+		if #targets == 0 then
+			error("No target instances provided or selected in Studio")
+		end
+
+		local function getPivotPos(inst: Instance): Vector3
+			if inst:IsA("Model") then
+				return inst:GetPivot().Position
+			elseif inst:IsA("BasePart") then
+				return inst.Position
+			end
+			return Vector3.new(0, 0, 0)
+		end
+
+		local function setPivotPos(inst: Instance, pos: Vector3)
+			if inst:IsA("Model") then
+				local p = inst:GetPivot()
+				inst:PivotTo(CFrame.new(pos) * p.Rotation)
+			elseif inst:IsA("BasePart") then
+				inst.CFrame = CFrame.new(pos) * inst.CFrame.Rotation
+			end
+		end
+
+		local action = tostring(args.action or "align")
+		local axis = string.lower(tostring(args.axis or "x"))
+		local updated = 0
+
+		if action == "anchor_all" or action == "unanchor_all" then
+			local anchored = (action == "anchor_all")
+			for _, inst in ipairs(targets) do
+				if inst:IsA("BasePart") then
+					inst.Anchored = anchored
+					updated += 1
+				end
+				for _, d in ipairs(inst:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = anchored
+						updated += 1
+					end
+				end
+			end
+			return { action = action, updated = updated }
+		end
+
+		if action == "weld_all" then
+			local parts = {}
+			for _, inst in ipairs(targets) do
+				if inst:IsA("BasePart") then
+					table.insert(parts, inst)
+				end
+				for _, d in ipairs(inst:GetDescendants()) do
+					if d:IsA("BasePart") then
+						table.insert(parts, d)
+					end
+				end
+			end
+			if #parts < 2 then
+				return { action = "weld_all", created = 0 }
+			end
+			local root = parts[1]
+			for i = 2, #parts do
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = root
+				w.Part1 = parts[i]
+				w.Parent = root
+				updated += 1
+			end
+			return { action = "weld_all", root = getInstancePath(root), created = updated }
+		end
+
+		if action == "snap_grid" then
+			local g = math.max(0.05, tonumber(args.gridSize) or 1)
+			for _, inst in ipairs(targets) do
+				local p = getPivotPos(inst)
+				local snapped = Vector3.new(
+					math.round(p.X / g) * g,
+					math.round(p.Y / g) * g,
+					math.round(p.Z / g) * g
+				)
+				setPivotPos(inst, snapped)
+				updated += 1
+			end
+			return { action = "snap_grid", gridSize = g, updated = updated }
+		end
+
+		if action == "drop_to_floor" then
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = targets
+			for _, inst in ipairs(targets) do
+				local p = getPivotPos(inst)
+				local hit = workspace:Raycast(p + Vector3.new(0, 2, 0), Vector3.new(0, -500, 0), params)
+				if hit then
+					local halfY = 0
+					if inst:IsA("BasePart") then
+						halfY = inst.Size.Y * 0.5
+					elseif inst:IsA("Model") then
+						local _, sz = inst:GetBoundingBox()
+						halfY = sz.Y * 0.5
+					end
+					setPivotPos(inst, Vector3.new(p.X, hit.Position.Y + halfY, p.Z))
+					updated += 1
+				end
+			end
+			return { action = "drop_to_floor", updated = updated }
+		end
+
+		if action == "align" or action == "distribute" then
+			local coords = {}
+			for _, inst in ipairs(targets) do
+				local p = getPivotPos(inst)
+				local v = if axis == "y" then p.Y elseif axis == "z" then p.Z else p.X
+				table.insert(coords, { inst = inst, pos = p, val = v })
+			end
+			table.sort(coords, function(a, b)
+				return a.val < b.val
+			end)
+			if action == "align" and #coords > 0 then
+				local mode = tostring(args.mode or "center")
+				local targetVal = coords[1].val
+				if mode == "max" then
+					targetVal = coords[#coords].val
+				elseif mode == "center" then
+					targetVal = (coords[1].val + coords[#coords].val) * 0.5
+				end
+				for _, item in ipairs(coords) do
+					local p = item.pos
+					local np = if axis == "y"
+						then Vector3.new(p.X, targetVal, p.Z)
+						elseif axis == "z" then Vector3.new(p.X, p.Y, targetVal)
+						else Vector3.new(targetVal, p.Y, p.Z)
+					setPivotPos(item.inst, np)
+					updated += 1
+				end
+			elseif action == "distribute" and #coords >= 3 then
+				local minV = coords[1].val
+				local maxV = coords[#coords].val
+				local step = (maxV - minV) / (#coords - 1)
+				for i, item in ipairs(coords) do
+					local v = minV + step * (i - 1)
+					local p = item.pos
+					local np = if axis == "y"
+						then Vector3.new(p.X, v, p.Z)
+						elseif axis == "z" then Vector3.new(p.X, p.Y, v)
+						else Vector3.new(v, p.Y, p.Z)
+					setPivotPos(item.inst, np)
+					updated += 1
+				end
+			end
+			return { action = action, axis = axis, updated = updated }
+		end
+
+		if action == "mirror" then
+			local created = {}
+			for _, inst in ipairs(targets) do
+				local clone = inst:Clone()
+				local p = getPivotPos(inst)
+				local np = if axis == "y"
+					then Vector3.new(p.X, -p.Y, p.Z)
+					elseif axis == "z" then Vector3.new(p.X, p.Y, -p.Z)
+					else Vector3.new(-p.X, p.Y, p.Z)
+				clone.Parent = inst.Parent
+				setPivotPos(clone, np)
+				table.insert(created, getInstancePath(clone))
+			end
+			return { action = "mirror", axis = axis, created = created }
+		end
+
+		local source = targets[1]
+		local basePos = getPivotPos(source)
+		local count = math.clamp(tonumber(args.count) or 4, 1, 50)
+		local spacing = tonumber(args.spacing) or 6
+		local radius = tonumber(args.radius) or 14
+		local created = {}
+
+		if action == "array_linear" then
+			local dir = if axis == "y"
+				then Vector3.new(0, 1, 0)
+				elseif axis == "z" then Vector3.new(0, 0, 1)
+				else Vector3.new(1, 0, 0)
+			for i = 1, count do
+				local clone = source:Clone()
+				clone.Name = source.Name .. "_" .. tostring(i)
+				clone.Parent = source.Parent
+				setPivotPos(clone, basePos + dir * (spacing * i))
+				table.insert(created, getInstancePath(clone))
+			end
+		elseif action == "array_radial" then
+			for i = 1, count do
+				local theta = ((i - 1) / count) * math.pi * 2
+				local offset = Vector3.new(math.cos(theta) * radius, 0, math.sin(theta) * radius)
+				local clone = source:Clone()
+				clone.Name = source.Name .. "_Ring" .. tostring(i)
+				clone.Parent = source.Parent
+				local cf = CFrame.lookAt(basePos + offset, basePos)
+				if clone:IsA("Model") then
+					clone:PivotTo(cf)
+				elseif clone:IsA("BasePart") then
+					clone.CFrame = cf
+				end
+				table.insert(created, getInstancePath(clone))
+			end
+		elseif action == "array_grid" then
+			for ix = 0, count - 1 do
+				for iz = 0, count - 1 do
+					if ix ~= 0 or iz ~= 0 then
+						local clone = source:Clone()
+						clone.Name = string.format("%s_%d_%d", source.Name, ix, iz)
+						clone.Parent = source.Parent
+						setPivotPos(clone, basePos + Vector3.new(ix * spacing, 0, iz * spacing))
+						table.insert(created, getInstancePath(clone))
+					end
+				end
+			end
+		end
+
+		return { action = action, createdCount = #created, created = created }
+	end)
+end
+
+function Handlers.ui_builder(args)
+	return withUndoRecording("RoSightUiBuilder", "RoSight UI Builder", function()
+		local preset = tostring(args.preset or "hud_topbar")
+		local accent = parseColor3(args.accentColor or "#FF4D2E")
+		local titleText = tostring(args.title or ("RoSight // " .. preset))
+
+		if preset == "surface_monitor" or preset == "billboard_tag" then
+			local parent = resolvePath(args.parentPath or "game.Workspace")
+			if not parent then
+				error("parentPath not found")
+			end
+			local hostPart = parent
+			if not parent:IsA("BasePart") then
+				local p = Instance.new("Part")
+				p.Name = (args.name or ("RoSight_" .. preset)) .. "_Host"
+				p.Anchored = true
+				p.Size = if preset == "surface_monitor" then Vector3.new(10, 5, 0.6) else Vector3.new(2, 2, 2)
+				p.Position = Vector3.new(0, 6, 8)
+				p.Color = Color3.fromRGB(14, 17, 24)
+				p.Material = Enum.Material.SmoothPlastic
+				p.Parent = parent
+				hostPart = p
+			end
+
+			local gui: LayerCollector
+			if preset == "surface_monitor" then
+				local sg = Instance.new("SurfaceGui")
+				sg.Face = Enum.NormalId.Front
+				sg.LightInfluence = 0
+				gui = sg
+			else
+				local bg = Instance.new("BillboardGui")
+				bg.Size = UDim2.fromOffset(220, 64)
+				bg.StudsOffset = Vector3.new(0, 3, 0)
+				bg.AlwaysOnTop = true
+				gui = bg
+			end
+			gui.Name = args.name or ("RoSight_" .. preset)
+			gui.Parent = hostPart
+
+			local frame = Instance.new("Frame")
+			frame.Size = UDim2.fromScale(1, 1)
+			frame.BackgroundColor3 = Color3.fromRGB(12, 15, 22)
+			frame.BorderSizePixel = 0
+			frame.Parent = gui
+
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = accent
+			stroke.Thickness = 2
+			stroke.Parent = frame
+
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(0.92, 0.8)
+			lbl.Position = UDim2.fromScale(0.04, 0.1)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.Code
+			lbl.TextColor3 = Color3.fromRGB(244, 245, 247)
+			lbl.TextScaled = true
+			lbl.Text = titleText
+			lbl.Parent = frame
+
+			return { ok = true, preset = preset, path = getInstancePath(gui), hostPath = getInstancePath(hostPart) }
+		end
+
+		local parent = resolvePath(args.parentPath or "game.StarterGui")
+		if not parent then
+			error("parentPath not found")
+		end
+
+		local sg = Instance.new("ScreenGui")
+		sg.Name = args.name or ("RoSight_" .. preset)
+		sg.ResetOnSpawn = false
+		sg.Parent = parent
+
+		local card = Instance.new("Frame")
+		card.Name = "Container"
+		card.BackgroundColor3 = Color3.fromRGB(16, 19, 27)
+		card.BorderSizePixel = 0
+		card.Parent = sg
+
+		if preset == "hud_topbar" then
+			card.Position = UDim2.new(0.5, -240, 0, 16)
+			card.Size = UDim2.fromOffset(480, 48)
+		elseif preset == "health_bar" then
+			card.Position = UDim2.new(0, 24, 1, -68)
+			card.Size = UDim2.fromOffset(280, 36)
+		elseif preset == "notification_toast" then
+			card.Position = UDim2.new(1, -320, 1, -92)
+			card.Size = UDim2.fromOffset(296, 68)
+		elseif preset == "modal_dialog" then
+			card.Position = UDim2.new(0.5, -190, 0.5, -120)
+			card.Size = UDim2.fromOffset(380, 240)
+		elseif preset == "inventory_grid" then
+			card.Position = UDim2.new(0.5, -210, 0.5, -140)
+			card.Size = UDim2.fromOffset(420, 280)
+		else
+			card.Position = UDim2.fromOffset(24, 24)
+			card.Size = UDim2.fromOffset(300, 110)
+		end
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = card
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = accent
+		stroke.Thickness = 1.5
+		stroke.Parent = card
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 14)
+		pad.PaddingRight = UDim.new(0, 14)
+		pad.PaddingTop = UDim.new(0, 10)
+		pad.PaddingBottom = UDim.new(0, 10)
+		pad.Parent = card
+
+		local titleLbl = Instance.new("TextLabel")
+		titleLbl.Name = "Title"
+		titleLbl.Size = UDim2.new(1, 0, 0, 24)
+		titleLbl.BackgroundTransparency = 1
+		titleLbl.Font = Enum.Font.GothamBold
+		titleLbl.TextSize = 15
+		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+		titleLbl.TextColor3 = Color3.fromRGB(244, 245, 247)
+		titleLbl.Text = titleText
+		titleLbl.Parent = card
+
+		if preset == "health_bar" then
+			local fill = Instance.new("Frame")
+			fill.Name = "Fill"
+			fill.Position = UDim2.fromOffset(0, 20)
+			fill.Size = UDim2.new(0.82, 0, 0, 8)
+			fill.BackgroundColor3 = accent
+			fill.BorderSizePixel = 0
+			fill.Parent = card
+			local fc = Instance.new("UICorner")
+			fc.CornerRadius = UDim.new(0, 4)
+			fc.Parent = fill
+		elseif preset == "inventory_grid" then
+			local gridHolder = Instance.new("Frame")
+			gridHolder.Name = "GridHolder"
+			gridHolder.Position = UDim2.fromOffset(0, 32)
+			gridHolder.Size = UDim2.new(1, 0, 1, -32)
+			gridHolder.BackgroundTransparency = 1
+			gridHolder.Parent = card
+
+			local grid = Instance.new("UIGridLayout")
+			grid.CellSize = UDim2.fromOffset(72, 72)
+			grid.CellPadding = UDim2.fromOffset(8, 8)
+			grid.Parent = gridHolder
+
+			for slot = 1, 8 do
+				local cell = Instance.new("Frame")
+				cell.Name = "Slot_" .. tostring(slot)
+				cell.BackgroundColor3 = Color3.fromRGB(26, 31, 44)
+				cell.BorderSizePixel = 0
+				cell.Parent = gridHolder
+				local cc = Instance.new("UICorner")
+				cc.CornerRadius = UDim.new(0, 6)
+				cc.Parent = cell
+			end
+		end
+
+		return { ok = true, preset = preset, path = getInstancePath(sg) }
 	end)
 end
 
