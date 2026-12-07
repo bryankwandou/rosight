@@ -183,21 +183,21 @@ export function ClientConfigHub() {
           ))}
         </div>
 
-        <div className="p-5">
+        <div className="min-w-0 p-5">
           <div className="flex items-center justify-between gap-2 pb-3">
-            <span className="font-mono text-xs text-[var(--muted-foreground)]">
+            <span className="truncate font-mono text-xs text-[var(--muted-foreground)]">
               {activeMeta.fileHint}
             </span>
             <button
               type="button"
               onClick={() => copyText('snippet', snippet)}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 font-mono text-xs font-medium text-[var(--foreground)] transition-colors duration-100 hover:border-[var(--primary)]"
+              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 font-mono text-xs font-medium text-[var(--foreground)] transition-colors duration-100 hover:border-[var(--primary)]"
             >
               {copiedId === 'snippet' ? <Check className="h-3.5 w-3.5 text-[var(--connected)]" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copiedId === 'snippet' ? t.hero.copied : t.hero.copy}</span>
             </button>
           </div>
-          <pre className="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--background)] p-4 font-mono text-xs leading-relaxed text-[var(--foreground)]">
+          <pre className="max-w-full overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--background)] p-4 font-mono text-xs leading-relaxed text-[var(--foreground)]">
             <code>{snippet}</code>
           </pre>
         </div>

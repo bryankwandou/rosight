@@ -255,21 +255,21 @@ export function InteractiveWalkthrough() {
             >
               <p className="text-sm text-[var(--foreground)]">{current.detail}</p>
 
-              <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
+              <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                <div className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
                   <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">
                     Request
                   </div>
-                  <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--foreground)]">
+                  <pre className="max-w-full overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--foreground)]">
                     <code>{code.request}</code>
                   </pre>
                 </div>
 
-                <div className="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
+                <div className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3">
                   <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[var(--connected)]">
                     Response
                   </div>
-                  <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--foreground)]">
+                  <pre className="max-w-full overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--foreground)]">
                     <code>{code.response}</code>
                   </pre>
                 </div>

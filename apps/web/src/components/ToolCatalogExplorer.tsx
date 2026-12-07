@@ -154,9 +154,9 @@ export function ToolCatalogExplorer({ limit }: { limit?: number }) {
 
         {/* Live Inspector & Playground */}
         <div className="min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
-            <div>
-              <code className="font-mono text-sm font-semibold text-[var(--primary)]">
+          <div className="flex flex-col items-start justify-between gap-3 border-b border-[var(--border)] pb-4 sm:flex-row">
+            <div className="min-w-0">
+              <code className="break-all font-mono text-sm font-semibold text-[var(--primary)]">
                 {selectedTool.name}
               </code>
               <p className="mt-1 text-xs text-[var(--muted-foreground)]">{selectedTool.description}</p>
