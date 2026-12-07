@@ -122,7 +122,7 @@ export function ToolCatalogExplorer({ limit }: { limit?: number }) {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         {/* Tool List */}
-        <div className="max-h-[540px] space-y-2 overflow-y-auto pr-1 lg:col-span-6">
+        <div className="max-h-[540px] min-w-0 space-y-2 overflow-y-auto pr-1 lg:col-span-6">
           {filtered.map((tool) => {
             const active = selectedTool.name === tool.name;
             return (
@@ -153,7 +153,7 @@ export function ToolCatalogExplorer({ limit }: { limit?: number }) {
         </div>
 
         {/* Live Inspector & Playground */}
-        <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
+        <div className="min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
             <div>
               <code className="font-mono text-sm font-semibold text-[var(--primary)]">

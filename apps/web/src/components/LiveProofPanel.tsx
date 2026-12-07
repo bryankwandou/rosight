@@ -58,7 +58,7 @@ export function LiveProofPanel() {
 
         <div className="mt-8 grid gap-6 lg:grid-cols-12">
           {/* Captured PNG Output or Instructions */}
-          <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
+          <div className="min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
               <span className="font-mono text-xs font-semibold text-[var(--foreground)]">
                 {t.workbench.capturedFrame}
@@ -103,7 +103,7 @@ export function LiveProofPanel() {
           </div>
 
           {/* Verified Checklist */}
-          <div className="flex flex-col justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
+          <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-6">
             <div>
               <h3 className="font-display text-lg font-semibold text-[var(--foreground)]">
                 Automated Verification Suite

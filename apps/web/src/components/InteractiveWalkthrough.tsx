@@ -159,7 +159,7 @@ export function InteractiveWalkthrough() {
       </div>
 
       {/* Progress Scrubber */}
-      <div className="mt-8 grid grid-cols-5 gap-2">
+      <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {chapters.map((ch, idx) => {
           const isCurrent = idx === activeIdx;
           return (
@@ -199,7 +199,7 @@ export function InteractiveWalkthrough() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         {/* Stage List */}
-        <div className="flex flex-col gap-2 lg:col-span-5">
+        <div className="flex min-w-0 flex-col gap-2 lg:col-span-5">
           {chapters.map((ch, idx) => {
             const selected = idx === activeIdx;
             return (
@@ -233,7 +233,7 @@ export function InteractiveWalkthrough() {
         </div>
 
         {/* Synchronized Wire Frame */}
-        <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-7">
+        <div className="min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-5 lg:col-span-7">
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
             <div className="flex items-center gap-2 font-mono text-xs text-[var(--foreground)]">
               <Terminal className="h-4 w-4 text-[var(--primary)]" />

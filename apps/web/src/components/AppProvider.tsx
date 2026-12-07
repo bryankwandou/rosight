@@ -191,6 +191,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    if (!isLocalHost) {
+      return;
+    }
+
     let cancelled = false;
     const pollBridge = async () => {
       try {

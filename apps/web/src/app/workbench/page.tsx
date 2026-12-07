@@ -100,7 +100,7 @@ export default function WorkbenchPage() {
       {/* 3-Pane Spatial Layout */}
       <div className="mt-6 grid gap-5 lg:grid-cols-12">
         {/* Left Explorer Pane */}
-        <aside className="rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4 lg:col-span-3">
+        <aside className="min-w-0 rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4 lg:col-span-3">
           <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
               {t.workbench.explorerTitle}
@@ -141,7 +141,7 @@ export default function WorkbenchPage() {
             <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 font-mono text-[11px]">
               <div className="font-semibold text-[var(--foreground)]">Properties</div>
               <div className="mt-2 space-y-1 text-[var(--muted-foreground)]">
-                <div>Path: {selectedPart.path}</div>
+                <div className="break-all">Path: {selectedPart.path}</div>
                 <div>Pos: ({selectedPart.position.join(', ')})</div>
                 <div>Size: ({selectedPart.size.join(', ')})</div>
                 <div>Material: {selectedPart.material}</div>
@@ -151,7 +151,7 @@ export default function WorkbenchPage() {
         </aside>
 
         {/* Center 3D Viewport + Controls */}
-        <div className="space-y-4 lg:col-span-5">
+        <div className="min-w-0 space-y-4 lg:col-span-5">
           <HeroViewport3D heightClass="h-[400px] sm:h-[440px]" />
 
           <div className="flex flex-wrap gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-3">
@@ -222,7 +222,7 @@ export default function WorkbenchPage() {
         </div>
 
         {/* Right MCP JSON-RPC Dispatcher + Captured Frame */}
-        <aside className="space-y-4 lg:col-span-4">
+        <aside className="min-w-0 space-y-4 lg:col-span-4">
           <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--card)] p-4">
             <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">

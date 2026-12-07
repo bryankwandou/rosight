@@ -60,7 +60,7 @@ export default function HomePage() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.25, ease: [0, 0, 0.2, 1] }}
-              className="lg:col-span-5"
+              className="min-w-0 lg:col-span-5"
             >
               <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--card)] px-3 py-1 font-mono text-[11px] font-medium text-[var(--primary)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
@@ -91,12 +91,12 @@ export default function HomePage() {
                 </Link>
               </div>
 
-              <div className="mt-7 rounded-lg border border-[var(--border-strong)] bg-[var(--card)] p-3.5">
+              <div className="mt-7 min-w-0 rounded-lg border border-[var(--border-strong)] bg-[var(--card)] p-3.5">
                 <div className="text-[11px] font-medium text-[var(--muted-foreground)]">
                   {t.hero.quickInstallLabel}
                 </div>
-                <div className="mt-1.5 flex items-center justify-between gap-2">
-                  <code className="truncate font-mono text-xs text-[var(--foreground)]">
+                <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2">
+                  <code className="min-w-0 truncate font-mono text-xs text-[var(--foreground)]">
                     {quickCmd}
                   </code>
                   <button
@@ -120,7 +120,7 @@ export default function HomePage() {
               initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.3, delay: 0.05, ease: [0, 0, 0.2, 1] }}
-              className="lg:col-span-7"
+              className="min-w-0 lg:col-span-7"
             >
               <HeroViewport3D heightClass="h-[380px] sm:h-[440px] lg:h-[470px]" />
 
