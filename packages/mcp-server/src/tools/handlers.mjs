@@ -1,0 +1,357 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { loopbackRequest } from '../bridge.mjs';
+import { captureStudioWindow, launchOrFocusStudio } from '../desktop-vision.mjs';
+import { datastoreOps, publishPlace, universeOps, uploadAsset } from '../open-cloud.mjs';
+import { rbxmxXmlToTree, writeRbxmxFile } from '../rbxmx.mjs';
+
+function textResult(obj) {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }],
+  };
+}
+
+function imageAndTextResult(images, metadata) {
+  const content = [];
+  for (const img of images) {
+    if (img && img.base64Png) {
+      content.push({
+        type: 'image',
+        data: img.base64Png,
+        mimeType: 'image/png',
+      });
+    }
+  }
+  content.push({ type: 'text', text: JSON.stringify(metadata, null, 2) });
+  return { content };
+}
+
+function maybeSavePng(base64Png, saveToPath) {
+  if (!saveToPath || !base64Png) return null;
+  const abs = path.resolve(saveToPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, Buffer.from(base64Png, 'base64'));
+  return abs;
+}
+
+function getScriptExtension(className) {
+  if (className === 'LocalScript') return '.client.luau';
+  if (className === 'ModuleScript') return '.luau';
+  return '.server.luau';
+}
+
+function parseScriptFilename(filename) {
+  if (filename.endsWith('.server.luau') || filename.endsWith('.server.lua')) {
+    return {
+      className: 'Script',
+      name: filename.replace(/\.server\.luau?$/, ''),
+    };
+  }
+  if (filename.endsWith('.client.luau') || filename.endsWith('.client.lua')) {
+    return {
+      className: 'LocalScript',
+      name: filename.replace(/\.client\.luau?$/, ''),
+    };
+  }
+  if (filename.endsWith('.luau') || filename.endsWith('.lua')) {
+    return {
+      className: 'ModuleScript',
+      name: filename.replace(/\.luau?$/, ''),
+    };
+  }
+  return null;
+}
+
+export function createToolExecutor(bridge) {
+  return async function executeTool(name, args = {}) {
+    switch (name) {
+      // ================= VISION & SPATIAL =================
+      case 'studio_capture_viewport': {
+        let capture = null;
+        let captureSource = 'StudioCaptureService';
+        let pluginError = null;
+        try {
+          capture = await bridge.dispatch('capture_viewport', args);
+          if (!capture || !capture.base64Png) {
+            pluginError = capture?.error || 'StudioCaptureService returned empty buffer';
+            capture = null;
+          }
+        } catch (err) {
+          pluginError = err.message;
+        }
+
+        if (!capture) {
+          captureSource = 'win32_viewport_fallback';
+          capture = await captureStudioWindow({
+            region: 'viewport_area',
+            maxWidth: 1280,
+          });
+        }
+
+        const savedPath = maybeSavePng(capture.base64Png, args.saveToPath);
+        return imageAndTextResult([capture], {
+          ok: true,
+          captureSource,
+          pluginFallbackReason: pluginError,
+          width: capture.width,
+          height: capture.height,
+          bytes: Buffer.from(capture.base64Png, 'base64').length,
+          savedPath,
+          rttMs: capture._rttMs,
+        });
+      }
+
+      case 'studio_capture_window': {
+        const cap = await captureStudioWindow({
+          region: args.region || 'full',
+          maxWidth: args.maxWidth || 1440,
+          saveToPath: args.saveToPath,
+        });
+        return imageAndTextResult([cap], {
+          ok: true,
+          captureSource: 'win32_window',
+          region: args.region || 'full',
+          width: cap.width,
+          height: cap.height,
+          fullWidth: cap.fullWidth,
+          fullHeight: cap.fullHeight,
+          windowTitle: cap.title,
+          savedPath: cap.savedPath || null,
+        });
+      }
+
+      case 'studio_capture_multiview': {
+        const res = await bridge.dispatch('capture_multiview', args, { timeoutMs: 45_000 });
+        const frames = Array.isArray(res.frames) ? res.frames : [];
+        const meta = frames.map((f) => ({
+          angle: f.angle,
+          width: f.width,
+          height: f.height,
+          bytes: f.base64Png ? Buffer.from(f.base64Png, 'base64').length : 0,
+          error: f.error || null,
+        }));
+        return imageAndTextResult(frames, {
+          ok: true,
+          targetPath: args.targetPath,
+          frames: meta,
+          rttMs: res._rttMs,
+        });
+      }
+
+      case 'studio_get_camera':
+        return textResult(await bridge.dispatch('get_camera', args));
+
+      case 'studio_set_camera':
+        return textResult(await bridge.dispatch('set_camera', args));
+
+      case 'studio_spatial_scan':
+        return textResult(await bridge.dispatch('spatial_scan', args));
+
+      case 'studio_get_gui_layout':
+        return textResult(await bridge.dispatch('get_gui_layout', args));
+
+      // ================= HIERARCHY & SELECTION =================
+      case 'studio_get_status':
+        return textResult(await bridge.getStatusAsync());
+
+      case 'studio_list_sessions': {
+        const st = await bridge.getStatusAsync();
+        return textResult({
+          connected: st.connected,
+          activeSessionId: st.activeSessionId,
+          sessions: st.sessions || [],
+        });
+      }
+
+      case 'studio_select_session': {
+        if (bridge.mode === 'proxy') {
+          const r = await loopbackRequest({
+            port: bridge.port,
+            path: '/api/sessions/select',
+            method: 'POST',
+            headers: { 'X-RoSight-Token': bridge.token },
+            body: { sessionId: args.sessionId },
+            timeoutMs: 4000,
+          });
+          return textResult(r.json || {});
+        }
+        const sess = bridge.selectSession(args.sessionId);
+        return textResult({ ok: true, activeSessionId: sess.sessionId, placeName: sess.placeName });
+      }
+
+      case 'studio_get_tree':
+        return textResult(await bridge.dispatch('get_tree', args));
+
+      case 'studio_find_instances':
+        return textResult(await bridge.dispatch('find_instances', args));
+
+      case 'studio_get_properties':
+        return textResult(await bridge.dispatch('get_properties', args));
+
+      case 'studio_get_selection':
+        return textResult(await bridge.dispatch('get_selection', args));
+
+      case 'studio_set_selection':
+        return textResult(await bridge.dispatch('set_selection', args));
+
+      // ================= 3D WORLD, TERRAIN & LIGHTING =================
+      case 'studio_create_instance':
+        return textResult(await bridge.dispatch('create_instance', args));
+
+      case 'studio_set_properties':
+        return textResult(await bridge.dispatch('set_properties', args));
+
+      case 'studio_transform_instance':
+        return textResult(await bridge.dispatch('transform_instance', args));
+
+      case 'studio_clone_reparent_delete':
+        return textResult(await bridge.dispatch('clone_reparent_delete', args));
+
+      case 'studio_build_composite':
+        return textResult(await bridge.dispatch('build_composite', args));
+
+      case 'studio_edit_terrain':
+        return textResult(await bridge.dispatch('edit_terrain', args));
+
+      case 'studio_configure_lighting':
+        return textResult(await bridge.dispatch('configure_lighting', args));
+
+      case 'studio_csg_operation':
+        return textResult(await bridge.dispatch('csg_operation', args));
+
+      case 'studio_undo_redo':
+        return textResult(await bridge.dispatch('undo_redo', args));
+
+      // ================= SCRIPT IDE & LUAU =================
+      case 'studio_read_script':
+        return textResult(await bridge.dispatch('read_script', args));
+
+      case 'studio_write_script':
+        return textResult(await bridge.dispatch('write_script', args));
+
+      case 'studio_patch_script':
+        return textResult(await bridge.dispatch('patch_script', args));
+
+      case 'studio_grep_scripts':
+        return textResult(await bridge.dispatch('grep_scripts', args));
+
+      case 'studio_open_script':
+        return textResult(await bridge.dispatch('open_script', args));
+
+      case 'studio_execute_luau':
+        return textResult(await bridge.dispatch('execute_luau', args));
+
+      case 'studio_sync_filesystem': {
+        const localDir = path.resolve(args.localDir);
+        if (args.direction === 'pull_to_disk') {
+          const dumped = await bridge.dispatch('dump_scripts', {
+            rootPath: args.studioRoot || 'game.ServerScriptService',
+          });
+          fs.mkdirSync(localDir, { recursive: true });
+          const written = [];
+          for (const s of dumped.scripts || []) {
+            const rel = (s.relativePath || s.name).replace(/[^a-zA-Z0-9_./-]/g, '_');
+            const outFile = path.join(localDir, rel + getScriptExtension(s.className));
+            fs.mkdirSync(path.dirname(outFile), { recursive: true });
+            fs.writeFileSync(outFile, s.source || '', 'utf8');
+            written.push(outFile);
+          }
+          return textResult({ ok: true, direction: 'pull_to_disk', count: written.length, files: written });
+        }
+
+        if (!fs.existsSync(localDir)) {
+          throw new Error(`Directory does not exist: ${localDir}`);
+        }
+        const pushed = [];
+        const walk = (dir, prefixParts) => {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+              walk(full, [...prefixParts, entry.name]);
+            } else {
+              const info = parseScriptFilename(entry.name);
+              if (!info) continue;
+              const source = fs.readFileSync(full, 'utf8');
+              const targetPath = [args.studioRoot || 'game.ServerScriptService', ...prefixParts, info.name].join('.');
+              pushed.push({ path: targetPath, className: info.className, source });
+            }
+          }
+        };
+        walk(localDir, []);
+        for (const item of pushed) {
+          await bridge.dispatch('write_script', item);
+        }
+        return textResult({
+          ok: true,
+          direction: 'push_to_studio',
+          count: pushed.length,
+          scripts: pushed.map((p) => p.path),
+        });
+      }
+
+      // ================= PLAYTEST, ASSETS & LIFECYCLE =================
+      case 'studio_playtest_control':
+        return textResult(await bridge.dispatch('playtest_control', args));
+
+      case 'studio_get_console_output': {
+        const buf = await bridge.getConsoleLogsAsync(args.limit || 60, args.level || 'all');
+        let studioHist = [];
+        try {
+          const res = await bridge.dispatch('get_console_output', args);
+          studioHist = res.logs || [];
+        } catch {
+          // Return bridge ring buffer even when Studio is offline
+        }
+        return textResult({
+          bridgeBuffer: buf.logs || [],
+          studioHistory: studioHist,
+        });
+      }
+
+      case 'studio_clear_console':
+        return textResult(await bridge.clearConsoleLogsAsync());
+
+      case 'studio_insert_asset':
+        return textResult(await bridge.dispatch('insert_asset', args));
+
+      case 'studio_launch_or_focus':
+        return textResult(await launchOrFocusStudio(args));
+
+      // ================= EXPORT, IMPORT & OPEN CLOUD =================
+      case 'studio_export_rbxmx': {
+        const res = await bridge.dispatch('export_tree_json', { path: args.path });
+        const written = writeRbxmxFile(args.outputPath, res.tree);
+        return textResult({ ok: true, ...written, rootPath: args.path });
+      }
+
+      case 'studio_import_rbxmx': {
+        const abs = path.resolve(args.filePath);
+        if (!fs.existsSync(abs)) {
+          throw new Error(`RBXMX file not found: ${abs}`);
+        }
+        const xml = fs.readFileSync(abs, 'utf8');
+        const tree = rbxmxXmlToTree(xml);
+        const res = await bridge.dispatch('import_tree_json', {
+          parentPath: args.parentPath || 'game.Workspace',
+          tree,
+        });
+        return textResult({ ok: true, filePath: abs, ...res });
+      }
+
+      case 'cloud_upload_asset':
+        return textResult(await uploadAsset(args));
+
+      case 'cloud_publish_place':
+        return textResult(await publishPlace(args));
+
+      case 'cloud_universe_ops':
+        return textResult(await universeOps(args));
+
+      case 'cloud_datastore_ops':
+        return textResult(await datastoreOps(args));
+
+      default:
+        throw new Error(`Unknown RoSight MCP tool: ${name}`);
+    }
+  };
+}

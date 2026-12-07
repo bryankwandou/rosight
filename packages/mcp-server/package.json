@@ -1,0 +1,22 @@
+{
+  "name": "@rosight/mcp-server",
+  "version": "1.0.0",
+  "description": "Native real-time Roblox Studio MCP server with dual stdio + Streamable HTTP transport, StudioCaptureService + Win32 window vision, and Open Cloud publishing.",
+  "type": "module",
+  "bin": {
+    "rosight": "./bin/rosight.mjs"
+  },
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./tools": "./src/tools/schemas.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.2",
+    "zod": "^3.25.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

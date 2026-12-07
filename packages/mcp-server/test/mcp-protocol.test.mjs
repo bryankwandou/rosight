@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { loopbackRequest } from '../src/bridge.mjs';
+import { rbxmxXmlToTree, treeToRbxmxXml } from '../src/rbxmx.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const CLI_PATH = path.resolve(__dirname, '..', 'bin', 'rosight.mjs');
+
+test('rbxmx serializer & parser round-trip preserves hierarchy and typed properties', () => {
+  const input = [
+    {
+      className: 'Model',
+      properties: {
+        Name: 'CalibrationRig',
+      },
+      children: [
+        {
+          className: 'Part',
+          properties: {
+            Name: 'Core',
+            Anchored: true,
+            Size: { $type: 'Vector3', x: 6, y: 6, z: 6 },
+            Color: { $type: 'Color3', r: 1, g: 0.3, b: 0.18 },
+            CFrame: { $type: 'CFrame', x: 0, y: 8, z: 0 },
+          },
+          children: [
+            {
+              className: 'Script',
+              properties: {
+                Name: 'BeaconSpin',
+                Source: { $type: 'ProtectedString', value: 'print("RoSight Ready")' },
+              },
+              children: [],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const xml = treeToRbxmxXml(input);
+  assert.match(xml, /<Item class="Model"/);
+  assert.match(xml, /<ProtectedString name="Source">/);
+
+  const parsed = rbxmxXmlToTree(xml);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].className, 'Model');
+  assert.equal(parsed[0].properties.Name.value, 'CalibrationRig');
+  assert.equal(parsed[0].children[0].properties.Size.x, 6);
+  assert.equal(parsed[0].children[0].children[0].properties.Source.value, 'print("RoSight Ready")');
+});
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const p = typeof addr === 'object' && addr ? addr.port : 44891;
+      srv.close(() => resolve(p));
+    });
+    srv.on('error', reject);
+  });
+}
+
+test('MCP stdio transport exposes 42 tools, 3 resources, 3 prompts, auth enforcement, and multi-AI shared broker proxy', async () => {
+  const testPort = await getFreePort();
+  const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rosight-test-'));
+  const token = 'test_rosight_bridge_token_0123456789abcdef';
+
+  const env = {
+    ...process.env,
+    ROSIGHT_HOME: testHome,
+    ROSIGHT_BRIDGE_PORT: String(testPort),
+    ROSIGHT_BRIDGE_TOKEN: token,
+  };
+
+  const clientA = new Client({ name: 'test-client-a', version: '1.0.0' });
+  const transportA = new StdioClientTransport({
+    command: 'node',
+    args: [CLI_PATH, 'stdio'],
+    env,
+  });
+
+  const clientB = new Client({ name: 'test-client-b', version: '1.0.0' });
+  const transportB = new StdioClientTransport({
+    command: 'node',
+    args: [CLI_PATH, 'stdio'],
+    env,
+  });
+
+  let stopSim = false;
+  try {
+    await clientA.connect(transportA);
+
+    const toolsRes = await clientA.listTools();
+    assert.equal(toolsRes.tools.length, 42, `Expected 42 tools, got ${toolsRes.tools.length}`);
+
+    const resourcesRes = await clientA.listResources();
+    assert.equal(resourcesRes.resources.length, 3);
+
+    const promptsRes = await clientA.listPrompts();
+    assert.equal(promptsRes.prompts.length, 3);
+
+    // Verify unauthorized bridge call is rejected with 401
+    const unauth = await loopbackRequest({
+      port: testPort,
+      path: '/api/dispatch',
+      method: 'POST',
+      headers: { 'X-RoSight-Token': 'wrong-token' },
+      body: { command: 'get_tree' },
+    });
+    assert.equal(unauth.status, 401);
+
+    // Connect second MCP stdio client -> must enter Proxy mode cleanly without port collision
+    await clientB.connect(transportB);
+
+    // Register simulated Studio plugin session against broker
+    const sessId = 'sim-studio-session-1';
+    const reg = await loopbackRequest({
+      port: testPort,
+      path: '/plugin/register',
+      method: 'POST',
+      headers: { 'X-RoSight-Token': token },
+      body: {
+        sessionId: sessId,
+        placeName: 'SimPlace.rbxlx',
+        placeId: 0,
+        mode: 'Edit',
+        studioVersion: '0.675.0',
+      },
+    });
+    assert.equal(reg.status, 200);
+
+    // Start background simulated plugin poller
+    const pollerPromise = (async () => {
+      while (!stopSim) {
+        const pollRes = await loopbackRequest({
+          port: testPort,
+          path: `/plugin/poll?sessionId=${sessId}&timeout=1500`,
+          method: 'GET',
+          headers: { 'X-RoSight-Token': token },
+          timeoutMs: 4000,
+        });
+        const data = pollRes.json || {};
+        for (const cmd of data.commands || []) {
+          let result = { ok: true, echoedCommand: cmd.command };
+          if (cmd.command === 'get_tree') {
+            result = { name: 'game', className: 'DataModel', path: 'game', children: [] };
+          } else if (cmd.command === 'capture_viewport') {
+            result = {
+              ok: true,
+              width: 1,
+              height: 1,
+              byteLength: 68,
+              base64Png:
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            };
+          }
+          await loopbackRequest({
+            port: testPort,
+            path: '/plugin/result',
+            method: 'POST',
+            headers: { 'X-RoSight-Token': token },
+            body: { id: cmd.id, ok: true, result },
+          });
+        }
+      }
+    })();
+
+    // Client B (Proxy mode) reads status and dispatches get_tree + capture_viewport
+    const statusCall = await clientB.callTool({ name: 'studio_get_status', arguments: {} });
+    const statusJson = JSON.parse(statusCall.content[0].text);
+    assert.equal(statusJson.connected, true);
+    assert.equal(statusJson.sessions[0].placeName, 'SimPlace.rbxlx');
+
+    const treeCall = await clientB.callTool({
+      name: 'studio_get_tree',
+      arguments: { rootPath: 'game', maxDepth: 2 },
+    });
+    const treeJson = JSON.parse(treeCall.content[0].text);
+    assert.equal(treeJson.className, 'DataModel');
+
+    const capCall = await clientA.callTool({ name: 'studio_capture_viewport', arguments: {} });
+    assert.equal(capCall.content[0].type, 'image');
+    assert.equal(capCall.content[0].mimeType, 'image/png');
+
+    stopSim = true;
+    await pollerPromise;
+  } finally {
+    stopSim = true;
+    await clientB.close().catch(() => {});
+    await clientA.close().catch(() => {});
+    fs.rmSync(testHome, { recursive: true, force: true });
+  }
+});

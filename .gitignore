@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+build/
+out/
+.vercel/
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+packages/mcp-server/node_modules/
+apps/web/node_modules/
+apps/web/.next/
+examples/exported-observatory.rbxmx

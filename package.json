@@ -1,0 +1,22 @@
+{
+  "name": "rosight",
+  "version": "1.0.0",
+  "description": "Native real-time Model Context Protocol (MCP) server and visual perception bridge for Roblox Studio.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "rosight": "./packages/mcp-server/bin/rosight.mjs"
+  },
+  "scripts": {
+    "mcp:stdio": "node packages/mcp-server/bin/rosight.mjs stdio",
+    "mcp:bridge": "node packages/mcp-server/bin/rosight.mjs bridge",
+    "mcp:install": "node packages/mcp-server/bin/rosight.mjs install",
+    "mcp:doctor": "node packages/mcp-server/bin/rosight.mjs doctor",
+    "test:mcp": "node --test packages/mcp-server/test/mcp-protocol.test.mjs",
+    "test:live": "node packages/mcp-server/test/live-studio.test.mjs",
+    "web:dev": "npm --prefix apps/web run dev",
+    "web:build": "npm --prefix apps/web run build",
+    "web:start": "npm --prefix apps/web run start"
+  },
+  "license": "MIT"
+}

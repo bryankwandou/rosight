@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#0D0F14"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13.25" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <!-- Corner optical reticle brackets -->
+  <path d="M12 21V13.5C12 12.6716 12.6716 12 13.5 12H21" stroke="#FF4D2E" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M43 12H50.5C51.3284 12 52 12.6716 52 13.5V21" stroke="#FF4D2E" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M52 43V50.5C52 51.3284 51.3284 52 50.5 52H43" stroke="#FF4D2E" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M21 52H13.5C12.6716 52 12 51.3284 12 50.5V43" stroke="#FF4D2E" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Isometric 3D Roblox Workspace cube -->
+  <path d="M32 18L44 25V39L32 46L20 39V25L32 18Z" stroke="#E2E5EC" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M32 18V32M32 32L44 25M32 32L20 25M32 32V46" stroke="#858D9D" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Central optical lock core -->
+  <circle cx="32" cy="32" r="4.2" fill="#FF4D2E"/>
+  <circle cx="32" cy="32" r="1.6" fill="#0D0F14"/>
+</svg>
