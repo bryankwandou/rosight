@@ -1516,6 +1516,15 @@ const OTHER_DIRECT_TOOLS = [
   ['game_blueprint_portal_hub', 'Inject Multi-District Portal Hub System', 'studio_inject_game_system', { blueprint: 'portal_hub', targetScore: 40 }],
   ['game_blueprint_speed_run', 'Inject Speed Run Booster Pads & Timer System', 'studio_inject_game_system', { blueprint: 'speed_run', targetScore: 60 }],
   ['game_blueprint_defense_beacon', 'Inject Observatory Defense Beacon Rules Engine', 'studio_inject_game_system', { blueprint: 'defense_beacon', targetScore: 100 }],
+  ['osm_city_los_angeles_pershing', 'Scrape Real Downtown LA Pershing Square Buildings & Roads (OSM)', 'studio_import_real_city_osm', { preset: 'los_angeles_pershing' }],
+  ['osm_city_jakarta_sudirman', 'Scrape Real Jakarta Sudirman CBD Footprint (OSM)', 'studio_import_real_city_osm', { preset: 'jakarta_sudirman' }],
+  ['osm_city_tokyo_shibuya', 'Scrape Real Tokyo Shibuya Buildings & Roads (OSM)', 'studio_import_real_city_osm', { preset: 'tokyo_shibuya' }],
+  ['osm_city_nyc_midtown', 'Scrape Real NYC Midtown Blocks & Avenues (OSM)', 'studio_import_real_city_osm', { preset: 'nyc_midtown' }],
+  ['osm_city_miami_southbeach', 'Scrape Real Miami South Beach Footprint (OSM)', 'studio_import_real_city_osm', { preset: 'miami_southbeach' }],
+  ['osm_city_london_soho', 'Scrape Real London Soho Streets & Buildings (OSM)', 'studio_import_real_city_osm', { preset: 'london_soho' }],
+  ['osm_city_paris_louvre', 'Scrape Real Paris Palais-Royal Architecture (OSM)', 'studio_import_real_city_osm', { preset: 'paris_louvre' }],
+  ['osm_city_singapore_marina', 'Scrape Real Singapore Raffles Place Footprint (OSM)', 'studio_import_real_city_osm', { preset: 'singapore_marina' }],
+  ['osm_city_dry_run_inspect', 'Dry-Run Real OSM City Building & Road Extraction', 'studio_import_real_city_osm', { preset: 'los_angeles_pershing', dryRun: true }],
 ];
 
 for (const [id, name, toolName, payload] of OTHER_DIRECT_TOOLS) {

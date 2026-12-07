@@ -5,6 +5,7 @@ import { loopbackRequest } from '../bridge.mjs';
 import { dismissStudioDialogs, sendStudioKeySequence, sendStudioMouseAction, sendStudioShortcut, virtualDesktopAction } from '../desktop-input.mjs';
 import { captureStudioWindow, launchOrFocusStudio } from '../desktop-vision.mjs';
 import { datastoreOps, publishPlace, universeOps, uploadAsset } from '../open-cloud.mjs';
+import { fetchRealCityOsm } from '../osm-city.mjs';
 import { rbxmxXmlToTree, writeRbxmxFile } from '../rbxmx.mjs';
 import { CATALOG_STATS, SHORTCUT_CATALOG, executeCatalogEntry, searchCatalog } from './catalog-1000.mjs';
 
@@ -526,6 +527,39 @@ export function createToolExecutor(bridge) {
 
       case 'studio_inject_game_system':
         return textResult(await dispatch('inject_game_system', args));
+
+      case 'studio_import_real_city_osm': {
+        const citySpec = await fetchRealCityOsm({
+          preset: args.preset,
+          minLat: args.minLat,
+          minLon: args.minLon,
+          maxLat: args.maxLat,
+          maxLon: args.maxLon,
+          scaleStudsPerMeter: args.scaleStudsPerMeter,
+          maxBuildings: args.maxBuildings,
+          saveSnapshotPath: args.saveSnapshotPath,
+        });
+        if (args.dryRun) {
+          return textResult({
+            ok: true,
+            dryRun: true,
+            preset: citySpec.preset,
+            label: citySpec.label,
+            stats: citySpec.stats,
+            namedRoads: citySpec.namedRoads.slice(0, 12),
+            sampleBuildings: citySpec.buildings.slice(0, 8),
+          });
+        }
+        return textResult({
+          ok: true,
+          preset: citySpec.preset,
+          label: citySpec.label,
+          stats: citySpec.stats,
+          savedSnapshotPath: citySpec.savedSnapshotPath || null,
+          buildings: citySpec.buildings,
+          roads: citySpec.roads.slice(0, 180),
+        });
+      }
 
       default:
         throw new Error(`Unknown RoSight MCP tool: ${name}`);

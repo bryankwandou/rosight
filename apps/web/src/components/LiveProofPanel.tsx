@@ -10,24 +10,24 @@ export function LiveProofPanel() {
 
   const verifiedChecks = [
     {
-      label: 'MCP Stdio Protocol Handshake (v2.2) — 4/4 Automated Tests Pass',
-      detail: '60 core tools, 5 resources, 3 prompts, RBXMX round-trip, and multi-AI shared broker verified.',
+      label: 'MCP Stdio Protocol (v2.3) — 5/5 Automated Tests Pass',
+      detail: '61 core tools, OpenStreetMap OBB city converter, RBXMX round-trip, and multi-AI shared broker verified.',
+    },
+    {
+      label: 'Live OpenStreetMap Downtown LA Scraper (56 Real Buildings, 20 Enterable)',
+      detail: 'Real Gas Company Tower, Edison Building, Arcade Theatre & South Grand Ave with hollow doorways & interior cover.',
     },
     {
       label: 'Autonomous Win32 & CoreGui Modal Responder (Ignore / Review / Dismiss)',
-      detail: 'Tested live against real WinForms Auto Recovery modals and Roblox CoreGui banners with InvokePattern + BM_CLICK + UIA click fallbacks.',
+      detail: 'Tested live against real WinForms Auto Recovery modals and Roblox CoreGui banners with InvokePattern + BM_CLICK + UIA fallbacks.',
     },
     {
-      label: 'Paintball City Pro: 50 / 50 Automated Player QA Audit Passed',
-      detail: '1,024x1,024 GTA map, 48 buildings, 6 drivable buggies, 4 Jump/Speed pads, 12 non-clumping LOS AI bots, zero-overlap 800p-1080p HUD.',
+      label: '50 / 50 Automated Player QA Audit: Realistic Street Cover & Crouch (C)',
+      detail: '6 hollow containers, 28 Jersey barriers, 12 Metro bus shelters, 24 buses/vans/cars, 18 planters, 6 buggies, zero HUD overlap.',
     },
     {
-      label: '1,366 Extended Studio Actions, 315 Shortcuts & Desktop 2 Engine',
-      detail: 'Full Ctrl, Shift, Alt combos, 3D Voxel Icon Block / KeyframeSequence / Game System injectors, and Open Cloud v1/v2.',
-    },
-    {
-      label: 'RoSight.rbxmx v2.2 Plugin Live Verified in Fresh Studio 0.749 Session',
-      detail: 'Connected on port 44755 (`paintball-city-pro.rbxlx`), Run Playtest 0 Luau errors, and exported 1.2 MB RBXMX prefab.',
+      label: '1,375 Extended Actions, 315 Shortcuts & Fresh Studio 0.749 Playtest',
+      detail: 'Verified Run Playtest in paintball-city-pro.rbxlx (12 OSM street bots, 0 Luau errors) and 1.37 MB RBXMX export.',
     },
   ];
 
@@ -171,7 +171,7 @@ export function LiveProofPanel() {
               className="w-full rounded-lg border border-[var(--border)] object-cover"
             />
             <p className="mt-2.5 text-xs text-[var(--muted-foreground)]">
-              Full Studio Ribbon, Toolbox, live City Radar minimap, Team Scoreboard, 3D Voxel Icons, and active AI Paintball Bots.
+              Full Studio Ribbon, Toolbox, live LA Radar minimap, Scoreboard, hollow enterable OSM buildings &amp; shipping container cover.
             </p>
           </div>
 

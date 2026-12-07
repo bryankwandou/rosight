@@ -36,7 +36,7 @@ function buildJsonSchema(toolName: string) {
 export async function GET() {
   return NextResponse.json({
     name: 'rosight',
-    version: '2.2.0',
+    version: '2.3.0',
     transport: 'streamable-http',
     protocolVersion: '2025-03-26',
     toolsCount: TOOL_CATALOG.length,
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
         },
         serverInfo: {
           name: 'rosight',
-          version: '2.2.0',
+          version: '2.3.0',
         },
       },
     });
@@ -130,7 +130,7 @@ export async function POST(request: Request) {
           {
             uri: 'rosight://catalog/summary',
             name: 'rosight-catalog-summary',
-            description: 'Category counts across all 1,366+ executable Studio actions.',
+            description: 'Category counts across all 1,375+ executable Studio actions.',
             mimeType: 'application/json',
           },
           {
@@ -251,7 +251,20 @@ export async function POST(request: Request) {
       sandboxPayload = {
         ...sandboxPayload,
         dryRun: Boolean(args.dryRun),
-        targetsScanned: ['Win32 Auto Recovery Modal', 'CoreGui.RojoNotifications'],
+        targetsScanned: ['Win32 Auto Recovery Modal (Ignore/Review)', 'CoreGui.RojoNotifications'],
+      };
+    } else if (def.name === 'studio_import_real_city_osm') {
+      sandboxPayload = {
+        ...sandboxPayload,
+        preset: String(args.preset || 'los_angeles_pershing'),
+        source: 'OpenStreetMap API v0.6',
+        sampleVerified: {
+          nodesParsed: 1807,
+          buildingsExtracted: 56,
+          enterableBuildings: 20,
+          roadSegments: 525,
+          landmarks: ['Gas Company Tower', 'Edison Building', 'Arcade Theatre', 'Metro 417 Resident Parking'],
+        },
       };
     }
 

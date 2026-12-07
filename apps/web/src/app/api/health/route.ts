@@ -5,7 +5,7 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     service: 'rosight-web-mcp',
-    version: '2.2.0',
+    version: '2.3.0',
     protocolVersion: '2025-03-26',
     toolsCount: TOOL_CATALOG.length,
     extendedCatalogCount: EXTENDED_CATALOG_TOTAL,

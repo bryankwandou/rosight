@@ -813,6 +813,34 @@ export const TOOL_DEFINITIONS = [
       replace: z.boolean().optional().default(true),
     }),
   },
+  {
+    name: 'studio_import_real_city_osm',
+    description:
+      'Scrapes real-world building footprints, heights/levels, and road geometry from OpenStreetMap API v0.6 for any GPS bbox or preset district (Los Angeles Pershing Square, Jakarta, Tokyo, NYC, etc.) and converts them to oriented Roblox 3D structures with enterable ground floors and realistic street cover.',
+    schema: z.object({
+      preset: z
+        .enum([
+          'los_angeles_pershing',
+          'jakarta_sudirman',
+          'tokyo_shibuya',
+          'nyc_midtown',
+          'miami_southbeach',
+          'london_soho',
+          'paris_louvre',
+          'singapore_marina',
+        ])
+        .optional()
+        .default('los_angeles_pershing'),
+      minLat: z.number().optional(),
+      minLon: z.number().optional(),
+      maxLat: z.number().optional(),
+      maxLon: z.number().optional(),
+      scaleStudsPerMeter: z.number().min(0.5).max(8).optional().default(3.0),
+      maxBuildings: z.number().int().min(5).max(80).optional().default(56),
+      saveSnapshotPath: z.string().optional(),
+      dryRun: z.boolean().optional().default(false),
+    }),
+  },
 ];
 
 export const TOOL_MAP = new Map(TOOL_DEFINITIONS.map((t) => [t.name, t]));

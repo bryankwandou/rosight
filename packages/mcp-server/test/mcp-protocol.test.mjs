@@ -10,6 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { loopbackRequest } from '../src/bridge.mjs';
 import { dismissStudioDialogs, parseShortcutSpec } from '../src/desktop-input.mjs';
+import { convertOsmElementsToCitySpec } from '../src/osm-city.mjs';
 import { rbxmxXmlToTree, treeToRbxmxXml } from '../src/rbxmx.mjs';
 import { CATALOG_STATS, EXTENDED_CATALOG, SHORTCUT_CATALOG } from '../src/tools/catalog-1000.mjs';
 
@@ -72,8 +73,8 @@ function getFreePort() {
   });
 }
 
-test('extended catalog has >= 1365 unique entries and >= 300 shortcuts with valid parsing', () => {
-  assert.ok(EXTENDED_CATALOG.length >= 1365, `Expected >= 1365 catalog entries, got ${EXTENDED_CATALOG.length}`);
+test('extended catalog has >= 1375 unique entries and >= 300 shortcuts with valid parsing', () => {
+  assert.ok(EXTENDED_CATALOG.length >= 1375, `Expected >= 1375 catalog entries, got ${EXTENDED_CATALOG.length}`);
   assert.ok(SHORTCUT_CATALOG.length >= 300, `Expected >= 300 shortcuts, got ${SHORTCUT_CATALOG.length}`);
   const uniqueIds = new Set(EXTENDED_CATALOG.map((e) => e.id));
   assert.equal(uniqueIds.size, EXTENDED_CATALOG.length, 'Duplicate toolId detected in EXTENDED_CATALOG');
@@ -88,7 +89,7 @@ test('extended catalog has >= 1365 unique entries and >= 300 shortcuts with vali
   assert.throws(() => parseShortcutSpec('Ctrl+NotARealKey'));
 });
 
-test('MCP stdio transport exposes 60 tools, 5 resources, 3 prompts, auth enforcement, shortcuts, catalog, and multi-AI shared broker proxy', async () => {
+test('MCP stdio transport exposes 61 tools, 5 resources, 3 prompts, auth enforcement, shortcuts, catalog, and multi-AI shared broker proxy', async () => {
   const testPort = await getFreePort();
   const testHome = fs.mkdtempSync(path.join(os.tmpdir(), 'rosight-test-'));
   const token = 'test_rosight_bridge_token_0123456789abcdef';
@@ -119,7 +120,7 @@ test('MCP stdio transport exposes 60 tools, 5 resources, 3 prompts, auth enforce
     await clientA.connect(transportA);
 
     const toolsRes = await clientA.listTools();
-    assert.equal(toolsRes.tools.length, 60, `Expected 60 tools, got ${toolsRes.tools.length}`);
+    assert.equal(toolsRes.tools.length, 61, `Expected 61 tools, got ${toolsRes.tools.length}`);
 
     const resourcesRes = await clientA.listResources();
     assert.equal(resourcesRes.resources.length, 5, `Expected 5 resources, got ${resourcesRes.resources.length}`);
@@ -324,4 +325,35 @@ test('dismissStudioDialogs reads, answers Review/Ignore, and closes real Win32 m
 
   await spawnAndAnswerModal('Ignore');
   await spawnAndAnswerModal('Review');
+});
+
+test('convertOsmElementsToCitySpec transforms real OSM polygons & highways into oriented Roblox buildings & roads', () => {
+  const sampleElements = [
+    { type: 'node', id: 1, lat: 34.0488, lon: -118.2535 },
+    { type: 'node', id: 2, lat: 34.0488, lon: -118.2530 },
+    { type: 'node', id: 3, lat: 34.0491, lon: -118.2530 },
+    { type: 'node', id: 4, lat: 34.0491, lon: -118.2535 },
+    { type: 'node', id: 5, lat: 34.0485, lon: -118.2540 },
+    { type: 'node', id: 6, lat: 34.0495, lon: -118.2540 },
+    {
+      type: 'way',
+      id: 1001,
+      nodes: [1, 2, 3, 4, 1],
+      tags: { building: 'commercial', name: 'Sample Plaza Tower', 'building:levels': '10', height: '42' },
+    },
+    {
+      type: 'way',
+      id: 2001,
+      nodes: [5, 6],
+      tags: { highway: 'secondary', name: 'South Grand Avenue' },
+    },
+  ];
+  const spec = convertOsmElementsToCitySpec(sampleElements, { scaleStudsPerMeter: 3.0 });
+  assert.equal(spec.buildings.length, 1);
+  assert.equal(spec.buildings[0].name, 'Sample Plaza Tower');
+  assert.equal(spec.buildings[0].enterable, true);
+  assert.ok(spec.buildings[0].width >= 30 && spec.buildings[0].heightStuds >= 40);
+  assert.equal(spec.roads.length, 1);
+  assert.equal(spec.roads[0].name, 'South Grand Avenue');
+  assert.ok(spec.namedRoads.includes('South Grand Avenue'));
 });

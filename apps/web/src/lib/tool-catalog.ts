@@ -709,6 +709,18 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
     ],
     sampleArgs: { blueprint: 'paintball_city', targetScore: 100, botCount: 12 },
   },
+  {
+    name: 'studio_import_real_city_osm',
+    category: 'catalog',
+    description: 'Scrapes real-world building footprints, heights/levels, and road networks from OpenStreetMap API v0.6 for any GPS bbox or preset district (Los Angeles, Jakarta, Tokyo, NYC, etc.).',
+    params: [
+      { name: 'preset', type: '"los_angeles_pershing" | "jakarta_sudirman" | "tokyo_shibuya" | "nyc_midtown" | "miami_southbeach" | "london_soho" | "paris_louvre" | "singapore_marina"', required: false, description: 'Real-world city district preset' },
+      { name: 'scaleStudsPerMeter', type: 'number', required: false, description: 'Meters-to-studs scale factor' },
+      { name: 'maxBuildings', type: 'number', required: false, description: 'Maximum buildings to import' },
+      { name: 'dryRun', type: 'boolean', required: false, description: 'Inspect OSM stats without writing scene' },
+    ],
+    sampleArgs: { preset: 'los_angeles_pershing', scaleStudsPerMeter: 2.2, maxBuildings: 56, dryRun: true },
+  },
 ];
 
 export interface ExtendedDomainSummary {
@@ -719,14 +731,14 @@ export interface ExtendedDomainSummary {
   description: string;
 }
 
-export const EXTENDED_CATALOG_TOTAL = 1366;
+export const EXTENDED_CATALOG_TOTAL = 1375;
 export const SHORTCUTS_TOTAL = 315;
 
 export const EXTENDED_CATALOG_DOMAINS: ExtendedDomainSummary[] = [
   { id: 'shortcuts', label: 'Keyboard Shortcuts & Combos', count: 315, sampleToolId: 'shortcut_paste_into', description: 'Ctrl, Shift, Alt, Ctrl+Shift, Ctrl+Alt, Shift+Alt, F1-F12, and Camera WASD+QE bindings.' },
   { id: 'instances', label: 'Creatable Roblox Classes', count: 188, sampleToolId: 'create_part', description: 'Parts, Constraints, Lights, GUIs, Audio API nodes, TerrainDetails, and Controllers.' },
   { id: 'materials_terrain', label: 'Materials, PBR Swatches & Terrain', count: 163, sampleToolId: 'terrain_cylinder_basalt', description: '44 Enum.Material appliers, 93 Terrain voxel sculptors, and 26 PBR material swatches.' },
-  { id: 'workflow_cloud', label: 'Desktop 2, Injectors, Dismiss & Cloud', count: 137, sampleToolId: 'game_blueprint_paintball_city', description: 'Virtual Desktop 2, Game/Icon/Anim Injectors, Modal Dismiss, Settings, and Open Cloud v1/v2.' },
+  { id: 'workflow_cloud', label: 'OSM Real Cities, Injectors & Cloud', count: 146, sampleToolId: 'osm_city_los_angeles_pershing', description: 'Live OpenStreetMap Scraper, Desktop 2, Game/Icon/Anim Injectors, Modal Dismiss & Cloud.' },
   { id: 'luau_scripts', label: 'Luau Templates & Audits', count: 122, sampleToolId: 'script_create_leaderstats_currency', description: 'Modular Server/Client/Module scripts, live DataModel audits, and global script grep.' },
   { id: 'prefabs', label: '3D Architectural Prefabs', count: 120, sampleToolId: 'prefab_observatory_beacon_standard', description: 'Multi-part beacons, portals, towers, bridges, stairs, trees, and obby mechanics.' },
   { id: 'ui_hud', label: 'UI, HUD & SurfaceGui Builders', count: 88, sampleToolId: 'ui_telemetry_overlay_orange', description: 'ScreenGui, SurfaceGui, and BillboardGui layouts across 11 curated color palettes.' },

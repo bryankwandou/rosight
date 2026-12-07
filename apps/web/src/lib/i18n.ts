@@ -125,7 +125,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     nav: {
       overview: 'Overview',
       workbench: '3D Workbench',
-      tools: '60 + 1,366 Tools',
+      tools: '61 + 1,375 Tools',
       docs: 'Client Setup',
       connectStudio: 'Open Workbench',
     },
@@ -133,9 +133,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       eyebrow: 'NATIVE MODEL CONTEXT PROTOCOL FOR ROBLOX STUDIO',
       title: 'Give AI agents real-time eyes and hands inside Roblox Studio.',
       subtitle:
-        'Capture live 3D viewports and Full Studio IDE frames, control Desktop 2, dispatch 315 Ctrl/Shift/Alt combos, inject 3D Voxel Icon Blocks, KeyframeSequences & GTA-scale Paintball worlds, and publish via Open Cloud.',
+        'Scrape real OpenStreetMap cities (Downtown LA / GTA Los Santos) with enterable buildings & realistic cover, capture live viewports and Full Studio IDE frames, control Desktop 2, inject 3D Voxel Icons & KeyframeSequences, and publish via Open Cloud.',
       primaryCta: 'Launch 3D Workbench',
-      secondaryCta: 'Browse 1,366+ Actions',
+      secondaryCta: 'Browse 1,375+ Actions',
       quickInstallLabel: 'Register Studio Plugin + Antigravity MCP in one command',
       copied: 'Copied',
       copy: 'Copy',
@@ -144,7 +144,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       viewportHint: 'Drag to orbit. Scroll to zoom. Click any part to inspect CFrame.',
     },
     metrics: {
-      toolsCount: '60 + 1,366',
+      toolsCount: '61 + 1,375',
       toolsLabel: 'Core MCP Tools + Studio Actions',
       latencyValue: '< 15 ms',
       latencyLabel: 'Loopback Long-Poll RTT',
@@ -255,7 +255,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       installCmdTitle: 'One-step local setup',
     },
     catalog: {
-      eyebrow: '60 CORE TOOLS + 1,366 STUDIO ACTIONS',
+      eyebrow: '61 CORE TOOLS + 1,375 STUDIO ACTIONS',
       heading: 'Complete Roblox Studio, Input & Open Cloud surface',
       subheading: 'Inspect Zod schemas and execute live JSON-RPC calls against the interactive sandbox or local Studio.',
       searchPlaceholder: 'Search tools by name or API (e.g. terrain, capture, script, cloud)...',
@@ -286,7 +286,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     nav: {
       overview: 'Ringkasan',
       workbench: 'Workbench 3D',
-      tools: '60 + 1.366 Tool',
+      tools: '61 + 1.375 Tool',
       docs: 'Konfigurasi Klien',
       connectStudio: 'Buka Workbench',
     },
@@ -294,9 +294,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       eyebrow: 'MODEL CONTEXT PROTOCOL NATIVE UNTUK ROBLOX STUDIO',
       title: 'Berikan agen AI mata dan tangan real-time di dalam Roblox Studio.',
       subtitle:
-        'Tangkap viewport 3D dan jendela penuh Studio secara langsung, kontrol Desktop 2, kirim 315 kombinasi shortcut Ctrl/Shift/Alt, injek Blok Ikon Voxel 3D, KeyframeSequence & map GTA Paintball City, hingga publish Open Cloud.',
+        'Scrape peta kota nyata OpenStreetMap (Downtown LA / GTA) lengkap gedung yang bisa dimasuki dan cover realistis, tangkap viewport & IDE penuh, kontrol Desktop 2, injek Ikon Voxel 3D & KeyframeSequence, hingga publish Open Cloud.',
       primaryCta: 'Buka Workbench 3D',
-      secondaryCta: 'Jelajahi 1.366+ Aksi',
+      secondaryCta: 'Jelajahi 1.375+ Aksi',
       quickInstallLabel: 'Pasang Plugin Studio + MCP Antigravity dalam satu perintah',
       copied: 'Tersalin',
       copy: 'Salin',
@@ -305,7 +305,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       viewportHint: 'Seret untuk putar kamera. Gulir untuk zoom. Klik part untuk inspeksi CFrame.',
     },
     metrics: {
-      toolsCount: '60 + 1.366',
+      toolsCount: '61 + 1.375',
       toolsLabel: 'Tool Inti MCP + Aksi Studio',
       latencyValue: '< 15 ms',
       latencyLabel: 'Latensi Loopback Long-Poll',
@@ -416,7 +416,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       installCmdTitle: 'Instalasi lokal satu langkah',
     },
     catalog: {
-      eyebrow: '60 TOOL INTI + 1.366 AKSI STUDIO',
+      eyebrow: '61 TOOL INTI + 1.375 AKSI STUDIO',
       heading: 'Kendali penuh Roblox Studio, Input & Open Cloud API',
       subheading: 'Periksa skema parameter dan jalankan panggilan JSON-RPC langsung pada sandbox atau Studio lokal.',
       searchPlaceholder: 'Cari tool berdasarkan nama atau API (misal terrain, capture, script, cloud)...',
@@ -447,7 +447,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     nav: {
       overview: '概要',
       workbench: '3D ワークベンチ',
-      tools: '60 + 1,366 ツール',
+      tools: '61 + 1,375 ツール',
       docs: 'クライアント設定',
       connectStudio: 'ワークベンチを開く',
     },
@@ -455,9 +455,9 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       eyebrow: 'ROBLOX STUDIO ネイティブ MCP ブリッジ',
       title: 'AI エージェントに Roblox Studio のリアルタイムな目と手を。',
       subtitle:
-        '3D ビューポートと Studio IDE 全体画面を取得し、仮想デスクトップ 2 制御、315 種のショートカット、3D ボクセルアイコン・KeyframeSequence アニメーション・GTA 規模ペイントボール都市の注入までを MCP で完結します。',
+        'OpenStreetMap の実在都市データ（ロサンゼルス中心街など）と進入可能な建物・リアル遮蔽物を自動生成し、3D ビューポート取得・仮想デスクトップ 2・3D アイコン＆アニメーション注入を MCP で完結します。',
       primaryCta: '3D ワークベンチを開く',
-      secondaryCta: '1,366+ アクション一覧',
+      secondaryCta: '1,375+ アクション一覧',
       quickInstallLabel: 'Studio プラグインと Antigravity MCP をワンコマンドで導入',
       copied: 'コピー済み',
       copy: 'コピー',
@@ -466,7 +466,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       viewportHint: 'ドラッグで回転、スクロールで拡大縮小、パーツをクリックして CFrame を確認。',
     },
     metrics: {
-      toolsCount: '60 + 1,366',
+      toolsCount: '61 + 1,375',
       toolsLabel: 'コア MCP ツール + Studio アクション',
       latencyValue: '< 15 ms',
       latencyLabel: 'ローカル Long-Poll RTT',
@@ -577,7 +577,7 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       installCmdTitle: 'ワンステップ導入コマンド',
     },
     catalog: {
-      eyebrow: '60 コアツール + 1,366 アクション',
+      eyebrow: '61 コアツール + 1,375 アクション',
       heading: 'Roblox Studio・入力操作・Open Cloud 全機能カタログ',
       subheading: 'パラメータ仕様の確認と JSON-RPC プレイグラウンドでの即時テストが可能です。',
       searchPlaceholder: 'ツール名や API で検索 (例: terrain, capture, script, cloud)...',
