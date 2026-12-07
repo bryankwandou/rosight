@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { loopbackRequest } from '../src/bridge.mjs';
-import { parseShortcutSpec } from '../src/desktop-input.mjs';
+import { dismissStudioDialogs, parseShortcutSpec } from '../src/desktop-input.mjs';
 import { rbxmxXmlToTree, treeToRbxmxXml } from '../src/rbxmx.mjs';
 import { CATALOG_STATS, EXTENDED_CATALOG, SHORTCUT_CATALOG } from '../src/tools/catalog-1000.mjs';
 
@@ -268,4 +269,59 @@ test('MCP stdio transport exposes 60 tools, 5 resources, 3 prompts, auth enforce
     await clientA.close().catch(() => { });
     fs.rmSync(testHome, { recursive: true, force: true });
   }
+});
+
+test('dismissStudioDialogs reads, answers Review/Ignore, and closes real Win32 modal popup', async () => {
+  if (process.platform !== 'win32') return;
+
+  async function spawnAndAnswerModal(expectedButton) {
+    const outFile = path.join(os.tmpdir(), `rosight-modal-${Date.now()}-${expectedButton}.txt`);
+    const psScript = [
+      'Add-Type -AssemblyName System.Windows.Forms,System.Drawing',
+      '$form = New-Object System.Windows.Forms.Form',
+      '$form.Text = "RobloxStudio"',
+      '$form.Width = 420; $form.Height = 200; $form.StartPosition = "CenterScreen"; $form.TopMost = $true',
+      '$lbl = New-Object System.Windows.Forms.Label',
+      '$lbl.Text = "Auto Recovery File Found"',
+      '$lbl.SetBounds(24, 24, 340, 28); $form.Controls.Add($lbl)',
+      '$btnRev = New-Object System.Windows.Forms.Button',
+      '$btnRev.Text = "Review"; $btnRev.SetBounds(180, 100, 90, 32)',
+      `$btnRev.Add_Click({ Set-Content -Path "${outFile.replace(/\\/g, '\\\\')}" -Value "Review"; $form.Close() }); $form.Controls.Add($btnRev)`,
+      '$btnIgn = New-Object System.Windows.Forms.Button',
+      '$btnIgn.Text = "Ignore"; $btnIgn.SetBounds(280, 100, 90, 32)',
+      `$btnIgn.Add_Click({ Set-Content -Path "${outFile.replace(/\\/g, '\\\\')}" -Value "Ignore"; $form.Close() }); $form.Controls.Add($btnIgn)`,
+      '[void]$form.ShowDialog()',
+    ].join('\n');
+    const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', psScript], { stdio: 'ignore' });
+    try {
+      let res = null;
+      const deadline = Date.now() + 8000;
+      while (Date.now() < deadline) {
+        res = await dismissStudioDialogs({
+          preferredButtons: [expectedButton],
+          closeFallback: false,
+          processNames: ['powershell'],
+        });
+        if (res.dialogsFound >= 1 && res.dismissed.some((d) => d.title === 'RobloxStudio')) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      assert.ok(res && res.dialogsFound >= 1, 'Expected real WinForms RobloxStudio modal to be detected');
+      const match = res.dismissed.find((d) => d.title === 'RobloxStudio');
+      assert.ok(match, 'Expected RobloxStudio dialog entry in dismissed[]');
+      assert.ok(match.dialogText.includes('Auto Recovery File Found'), `Unexpected dialogText: ${match.dialogText}`);
+      assert.ok(match.availableButtons.includes('Review') && match.availableButtons.includes('Ignore'));
+      assert.equal(match.button, expectedButton);
+      assert.equal(match.closedAfterAction, true);
+
+      await new Promise((r) => setTimeout(r, 250));
+      const clickedResult = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').trim() : '';
+      assert.equal(clickedResult, expectedButton);
+    } finally {
+      try { child.kill(); } catch { }
+      try { fs.rmSync(outFile, { force: true }); } catch { }
+    }
+  }
+
+  await spawnAndAnswerModal('Ignore');
+  await spawnAndAnswerModal('Review');
 });

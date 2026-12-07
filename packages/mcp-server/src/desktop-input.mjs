@@ -296,6 +296,7 @@ public static class RoSightInput {
   [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
 
   [ComImport]
   [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -740,13 +741,21 @@ public static class RoSightInput {
     );
   }
 
-  public static string DismissDialogs(string[] preferredButtons, bool closeFallback) {
-    var procs = Process.GetProcessesByName("RobloxStudioBeta");
-    if (procs.Length == 0) {
+  public static string DismissDialogs(string[] preferredButtons, bool closeFallback, string[] processNames, bool dryRunOnly) {
+    if (processNames == null || processNames.Length == 0) {
+      processNames = new string[] { "RobloxStudioBeta" };
+    }
+    int selfPid = Process.GetCurrentProcess().Id;
+    var pids = new HashSet<uint>();
+    foreach (string procName in processNames) {
+      if (string.IsNullOrWhiteSpace(procName)) continue;
+      foreach (var p in Process.GetProcessesByName(procName.Trim())) {
+        if (p.Id != selfPid) pids.Add((uint)p.Id);
+      }
+    }
+    if (pids.Count == 0) {
       return "{\\"ok\\":true,\\"studioRunning\\":false,\\"dialogsFound\\":0,\\"dismissed\\":[]}";
     }
-    var pids = new HashSet<uint>();
-    foreach (var p in procs) pids.Add((uint)p.Id);
 
     uint mainPid;
     IntPtr mainHwnd = FindStudioWindow(out mainPid);
@@ -759,11 +768,13 @@ public static class RoSightInput {
       uint pid;
       GetWindowThreadProcessId(hWnd, out pid);
       if (!pids.Contains(pid)) return true;
+      string t = GetWindowTitle(hWnd);
+      if (string.IsNullOrWhiteSpace(t)) return true;
       RECT r;
       if (!GetWindowRect(hWnd, out r)) return true;
       int w = Math.Max(0, r.Right - r.Left);
       int h = Math.Max(0, r.Bottom - r.Top);
-      if (w >= 160 && h >= 80) {
+      if (w >= 160 && h >= 80 && !(w >= 950 && h >= 550 && t.Contains("Roblox Studio"))) {
         dialogs.Add(hWnd);
       }
       return true;
@@ -775,11 +786,26 @@ public static class RoSightInput {
       string dlgTitle = GetWindowTitle(hDlg);
       string method = "none";
       string btnName = "";
+      string dialogText = "";
+      var availButtons = new List<string>();
+      AutomationElement chosen = null;
+
       try {
         var root = AutomationElement.FromHandle(hDlg);
         if (root != null) {
+          var texts = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+          var txtParts = new List<string>();
+          for (int i = 0; i < texts.Count; i++) {
+            string tn = (texts[i].Current.Name ?? "").Trim();
+            if (!string.IsNullOrEmpty(tn)) txtParts.Add(tn);
+          }
+          dialogText = String.Join(" | ", txtParts.ToArray());
+
           var btns = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
-          AutomationElement chosen = null;
+          for (int i = 0; i < btns.Count; i++) {
+            string n = (btns[i].Current.Name ?? "").Trim();
+            if (!string.IsNullOrEmpty(n)) availButtons.Add(n);
+          }
           if (preferredButtons != null) {
             foreach (string pref in preferredButtons) {
               for (int i = 0; i < btns.Count; i++) {
@@ -793,27 +819,89 @@ public static class RoSightInput {
               if (chosen != null) break;
             }
           }
-          if (chosen != null) {
-            object patObj;
-            if (chosen.TryGetCurrentPattern(InvokePattern.Pattern, out patObj)) {
-              ((InvokePattern)patObj).Invoke();
-              method = "uia_invoke";
+
+          if (dryRunOnly) {
+            method = "dry_run";
+          } else if (chosen != null) {
+            bool closed = false;
+            try { SetForegroundWindow(hDlg); Thread.Sleep(40); } catch {}
+
+            // Strategy 1: UIAutomation InvokePattern on MTA thread
+            try {
+              object patObj;
+              if (chosen.TryGetCurrentPattern(InvokePattern.Pattern, out patObj)) {
+                var inv = (InvokePattern)patObj;
+                var invErr = new Exception[1];
+                var t = new Thread(new ThreadStart(() => {
+                  try { inv.Invoke(); } catch (Exception ex) { invErr[0] = ex; }
+                }));
+                t.SetApartmentState(ApartmentState.MTA);
+                t.Start();
+                t.Join(1200);
+                if (invErr[0] == null) {
+                  method = "uia_invoke";
+                  for (int w = 0; w < 10 && IsWindow(hDlg) && IsWindowVisible(hDlg); w++) Thread.Sleep(50);
+                  closed = !IsWindow(hDlg) || !IsWindowVisible(hDlg);
+                }
+              }
+            } catch {}
+
+            // Strategy 2: Win32 BM_CLICK on button NativeWindowHandle
+            if (!closed) {
+              try {
+                int nativeHwnd = chosen.Current.NativeWindowHandle;
+                if (nativeHwnd != 0) {
+                  PostMessage((IntPtr)nativeHwnd, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+                  method = "win32_bm_click";
+                  for (int w = 0; w < 10 && IsWindow(hDlg) && IsWindowVisible(hDlg); w++) Thread.Sleep(50);
+                  closed = !IsWindow(hDlg) || !IsWindowVisible(hDlg);
+                }
+              } catch {}
+            }
+
+            // Strategy 3: UIAutomation BoundingRectangle mouse click fallback (Qt / windowless buttons)
+            if (!closed) {
+              try {
+                var rect = chosen.Current.BoundingRectangle;
+                if (!rect.IsEmpty && rect.Width > 2 && rect.Height > 2) {
+                  SetForegroundWindow(hDlg);
+                  Thread.Sleep(50);
+                  int cx = (int)Math.Round(rect.Left + rect.Width * 0.5);
+                  int cy = (int)Math.Round(rect.Top + rect.Height * 0.5);
+                  SendMouseAbs(cx, cy, MOUSEEVENTF_MOVE, 0);
+                  Thread.Sleep(20);
+                  SendMouseAbs(cx, cy, MOUSEEVENTF_LEFTDOWN, 0);
+                  Thread.Sleep(25);
+                  SendMouseAbs(cx, cy, MOUSEEVENTF_LEFTUP, 0);
+                  method = "uia_click_fallback";
+                  for (int w = 0; w < 10 && IsWindow(hDlg) && IsWindowVisible(hDlg); w++) Thread.Sleep(50);
+                }
+              } catch {}
             }
           }
         }
       } catch (Exception ex) {
-        method = "uia_err:" + ex.Message;
+        if (method == "none") method = "uia_err:" + ex.Message;
       }
 
-      if (method == "none" && closeFallback) {
+      if (!dryRunOnly && (method == "none" || (IsWindow(hDlg) && IsWindowVisible(hDlg))) && closeFallback) {
         PostMessage(hDlg, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
-        method = "wm_close";
+        for (int w = 0; w < 8 && IsWindow(hDlg) && IsWindowVisible(hDlg); w++) Thread.Sleep(50);
+        if (method == "none") method = "wm_close";
       }
+
+      bool closedAfter = !IsWindow(hDlg) || !IsWindowVisible(hDlg);
+      var btnJson = new StringBuilder("[");
+      for (int i = 0; i < availButtons.Count; i++) {
+        if (i > 0) btnJson.Append(",");
+        btnJson.AppendFormat("\\"{0}\\"", JsonEsc(availButtons[i]));
+      }
+      btnJson.Append("]");
 
       if (count > 0) dismissedSb.Append(",");
       dismissedSb.AppendFormat(
-        "{{\\"title\\":\\"{0}\\",\\"method\\":\\"{1}\\",\\"button\\":\\"{2}\\"}}",
-        JsonEsc(dlgTitle), JsonEsc(method), JsonEsc(btnName)
+        "{{\\"title\\":\\"{0}\\",\\"dialogText\\":\\"{1}\\",\\"availableButtons\\":{2},\\"method\\":\\"{3}\\",\\"button\\":\\"{4}\\",\\"closedAfterAction\\":{5}}}",
+        JsonEsc(dlgTitle), JsonEsc(dialogText), btnJson.ToString(), JsonEsc(method), JsonEsc(btnName), closedAfter ? "true" : "false"
       );
       count++;
     }
@@ -834,7 +922,7 @@ function ensureInputHelperScript() {
   const scriptBody = [
     'param([string]$PayloadJson = "")',
     `$src = @'\n${WIN32_INPUT_CSHARP}\n'@`,
-    'Add-Type -TypeDefinition $src -ReferencedAssemblies UIAutomationClient,UIAutomationTypes -ErrorAction Stop',
+    'Add-Type -TypeDefinition $src -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -ErrorAction Stop',
     '$req = if ($PayloadJson) { $PayloadJson | ConvertFrom-Json } else { [pscustomobject]@{} }',
     '$cmd = $req.cmd',
     'if ($cmd -eq "desktop_status") { [RoSightInput]::GetDesktopStatus() }',
@@ -878,7 +966,8 @@ function ensureInputHelperScript() {
     '}',
     'elseif ($cmd -eq "dismiss_dialogs") {',
     '  $btns = @(); if ($req.preferredButtons) { $btns = @($req.preferredButtons | ForEach-Object { [string]$_ }) }',
-    '  [RoSightInput]::DismissDialogs([string[]]$btns, [bool]$req.closeFallback)',
+    '  $pnames = @(); if ($req.processNames) { $pnames = @($req.processNames | ForEach-Object { [string]$_ }) }',
+    '  [RoSightInput]::DismissDialogs([string[]]$btns, [bool]$req.closeFallback, [string[]]$pnames, [bool]$req.dryRunInspect)',
     '}',
   ].join('\n');
 
@@ -1171,6 +1260,8 @@ export async function virtualDesktopAction({
 export async function dismissStudioDialogs({
   preferredButtons = ['Ignore', 'Dismiss', 'Cancel', 'Close', 'Not Now', 'OK'],
   closeFallback = true,
+  processNames = ['RobloxStudioBeta'],
+  dryRunInspect = false,
   dryRun = false,
 } = {}) {
   if (dryRun) {
@@ -1180,5 +1271,7 @@ export async function dismissStudioDialogs({
     cmd: 'dismiss_dialogs',
     preferredButtons,
     closeFallback: closeFallback !== false,
+    processNames,
+    dryRunInspect: Boolean(dryRunInspect),
   });
 }
